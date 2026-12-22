@@ -1,0 +1,18 @@
+# Local development database only. Production credentials come from the platform's secrets.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: pec
+      POSTGRES_PASSWORD: pec
+      POSTGRES_DB: pec
+    ports:
+      - "5436:5432"
+    volumes:
+      - pec_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pec"]
+      interval: 5s
+      retries: 10
+volumes:
+  pec_pg:
