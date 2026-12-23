@@ -17,7 +17,7 @@ export default defineConfig({
     include: ['**/*.e2e-spec.ts'],
     globalSetup: './test/global-setup.ts',
     setupFiles: ['./test/per-file-db.ts'],
-    fileParallelism: false,
+    maxWorkers: 3,
     testTimeout: 30_000,
     hookTimeout: 120_000,
   },

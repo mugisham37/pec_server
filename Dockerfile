@@ -7,7 +7,7 @@ COPY package.json pnpm-lock.yaml ./
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+RUN pnpm typecheck && pnpm build
 
 FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod

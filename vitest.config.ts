@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    include: ['**/*.spec.ts'],
+    include: ['src/**/*.spec.ts'],
+    // No spec mocks modules, so workers share one module graph instead of re-importing it per file.
+    isolate: false,
   },
 });

@@ -12,6 +12,8 @@ await admin.query(`drop database if exists ${name} with (force)`);
 await admin.query(`create database ${name} template pec_test`);
 await admin.end();
 process.env.DATABASE_URL = url;
+// Files run in parallel, so each worker also gets its own Redis database (6 and up).
+process.env.REDIS_URL = `redis://localhost:6382/${5 + Number(process.env.VITEST_POOL_ID)}`;
 beforeAll(async () => {
   const redis = new Redis(process.env.REDIS_URL!);
   await redis.flushdb();
