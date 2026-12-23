@@ -29,6 +29,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:owner": "node --env-file-if-exists=.env dist/database/seed/owner.js",
+    "db:company": "node --env-file-if-exists=.env dist/database/seed/company.js",
     "db:backfill-parties": "node --env-file-if-exists=.env dist/parties/backfill.js",
     "start:worker": "node dist/worker.js",
     "security:audit": "pnpm audit --prod --audit-level=high",
