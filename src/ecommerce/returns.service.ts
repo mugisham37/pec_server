@@ -16,7 +16,10 @@ import { AppError } from '../shared/errors.js';
 import { NumberingService } from '../shared/numbering/numbering.service.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { SearchService } from '../shared/search/search.service.js';
-import { allow, DEPT, found, seesCost, tenant } from './access.js';
+import { uuidv7 } from '../shared/ids.js';
+import { giftCards } from '../database/schema/shop.js';
+import { allow, DEPT, found, seesCost, supervise, tenant } from './access.js';
+import { storedTotal, storedValueOf } from './stored-value.js';
 import { lineShare, LIVE, normalizeRwPhone, RETURN_WINDOW_DAYS, totalOf } from './ecommerce.rules.js';
 import type { createReturnBody, inspectBody, returnsQuery } from './ecommerce.schemas.js';
 import './ecommerce.events.js';
@@ -257,7 +260,7 @@ export class ReturnsService implements OnModuleInit {
         throw new AppError('invalid', 'Choose a condition for every item.');
       if (input.refundType === 'partial' && !input.reason) throw new AppError('invalid', 'Enter a reason for a partial refund.');
       if (input.refundType !== 'store-credit' && !input.method) throw new AppError('invalid', 'Choose how to refund.');
-      if (input.refundType !== 'store-credit' && input.amount > 0n && o.paymentStatus === 'unpaid')
+      if (input.amount > 0n && o.paymentStatus === 'unpaid')
         throw new AppError('conflict', "This order hasn't been paid, so there is nothing to pay back.");
       if ((input.method === 'momo' || input.method === 'airtel') && !normalizeRwPhone(input.to ?? '')) throw new AppError('invalid', 'Enter a valid MoMo number.');
       const money = await this.repo.plainLines(tx, o);
@@ -268,7 +271,16 @@ export class ReturnsService implements OnModuleInit {
       const value = lines.reduce((s, l) => s + lineShare(money.lines.find((x) => x.id === l.orderLineId)!, l.qty), 0n);
       const cap = value + (input.refundDelivery ? o.deliveryFee : 0n);
       const left = totalOf(money) - BigInt(done);
-      const max = cap < left ? cap : left;
+      let max = cap < left ? cap : left;
+      if (input.refundType !== 'store-credit') {
+        // Money paid back can't exceed money that came in: the part paid in points or cards returns as store credit.
+        const [{ cash }] = await tx
+          .select({ cash: sql<string>`coalesce(sum(${returns.refundAmount}), 0)` })
+          .from(returns)
+          .where(and(eq(returns.orderId, o.id), inArray(returns.status, ['refunded', 'awaiting-approval']), sql`${returns.refundType} is distinct from 'store-credit'`));
+        const came = totalOf(money) - storedTotal(await storedValueOf(tx, o.ref)) - BigInt(cash);
+        if (came < max) max = came > 0n ? came : 0n;
+      }
       if (input.amount > max) throw new AppError('invalid', `Refund can't exceed ${fmt(max)} RWF for these items.`);
       for (const l of lines) {
         const i = input.lines.find((x) => x.orderLineId === l.orderLineId)!;
@@ -305,6 +317,28 @@ export class ReturnsService implements OnModuleInit {
       }
       const result = await this.finalize(tx, next, user.userId, input.accountId);
       return { pending: false, amount: input.amount, ...result };
+    });
+  }
+
+  /**
+   * The return half of an exchange: goods back in, their value becomes store credit that pays the replacement.
+   * No money leaves, so it skips the refund approval route; large ones need a supervisor.
+   */
+  async exchange(user: SessionUser, input: { orderRef: string; lines: { orderLineId: string; qty: number }[]; writeOff: boolean; note: string }) {
+    const created = await this.create(user, { orderRef: input.orderRef, lines: input.lines, reason: 'wrong-item', note: input.note });
+    return this.tx.withTx(async (tx) => {
+      const r = await this.locked(tx, (created as unknown as { ref: string }).ref);
+      if (r.refundAmount > BigInt(REFUND_THRESHOLD)) supervise(user);
+      const now = this.clock.now();
+      await tx.update(returnLines).set({ condition: input.writeOff ? 'damaged' : 'like-new', action: input.writeOff ? 'write-off' : 'restock' }).where(eq(returnLines.returnId, r.id));
+      const [next] = await tx
+        .update(returns)
+        .set({ status: 'received', refundType: 'store-credit', approvedAt: now, receivedAt: now, version: r.version + 1 })
+        .where(eq(returns.id, r.id))
+        .returning();
+      const { card } = await this.finalize(tx, next!, user.userId);
+      if (!card) throw new AppError('conflict', 'This order has nothing paid to exchange.');
+      return { returnRef: r.ref, card, credit: r.refundAmount };
     });
   }
 
@@ -353,6 +387,13 @@ export class ReturnsService implements OnModuleInit {
       if ((method === 'momo' || method === 'airtel') && phone)
         await this.outbox.enqueue(tx, { type: 'shop.payout', payload: { provider: method, phone, amount: r.refundAmount.toString(), reference: r.ref, notifyUserId: by } });
     }
+    let card: typeof giftCards.$inferSelect | undefined;
+    if (r.refundType === 'store-credit' && r.refundAmount > 0n) {
+      const [c] = o.customerId ? await tx.select({ partyId: customers.partyId }).from(customers).where(eq(customers.id, o.customerId)) : [];
+      const code = `SC-${uuidv7().replaceAll('-', '').slice(-12).toUpperCase()}`;
+      [card] = await tx.insert(giftCards).values({ ...tenant(), code, kind: 'credit', initial: r.refundAmount, balance: r.refundAmount, partyId: c?.partyId }).returning();
+      await this.finance.storedRefund(tx, r.refundAmount, `Store credit ${code} for ${r.ref}`, { type: 'return', id: r.id, ref: r.ref });
+    }
     await tx
       .update(returns)
       .set({ status: 'refunded', refundedAt: this.clock.now(), restock: restocked > 0, version: sql`${returns.version} + 1` })
@@ -373,7 +414,7 @@ export class ReturnsService implements OnModuleInit {
       })
       .where(eq(orders.id, o.id));
     await this.record(r, `Refunded ${fmt(r.refundAmount)} RWF on ${r.ref} · restocked ${restocked}, wrote off ${writtenOff}`);
-    return { restocked, writtenOff };
+    return { restocked, writtenOff, card };
   }
 
   reject(user: SessionUser, ref: string, reason: string) {

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Put } from '@nestjs/common';
 import type { z } from 'zod';
 import { assertEvents } from '../events/context.js';
+import { orderSchema, type OrderInput } from '../events/events.schemas.js';
 import { allow } from '../ecommerce/access.js';
 import { ifMatch } from '../identity/users.controller.js';
 import { Can, CurrentUser, SignedIn } from '../shared/auth/decorators.js';
@@ -63,6 +64,14 @@ export class SellingController {
   @Can('events', 'edit')
   waitingRoom(@Param('slug', { schema: s.slugParam }) slug: string, @Body({ schema: s.waitingRoomBody }) body: z.output<typeof s.waitingRoomBody>) {
     return this.selling.setWaitingRoom(slug, body.size);
+  }
+
+  /** The box-office counter: one request that prices, checks and settles. */
+  @Post('events/:slug/orders')
+  @Idempotent()
+  @Can('events', 'sell')
+  sellAtTill(@CurrentUser() me: SessionUser, @Param('slug', { schema: s.slugParam }) slug: string, @Body({ schema: orderSchema }) body: OrderInput) {
+    return this.checkout.sellAtTill(me, slug, body);
   }
 
   @Post('checkout/price')

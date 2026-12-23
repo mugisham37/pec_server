@@ -24,6 +24,7 @@ import './ecommerce.events.js';
 import { FinanceGateway } from './finance.gateway.js';
 import { OrdersRepository, type Order } from './orders.repository.js';
 import { PartiesService } from './parties.service.js';
+import { returnStoredValue, storedTotal, storedValueOf } from './stored-value.js';
 import { StockRepository } from './stock.repository.js';
 import { view } from './views.js';
 import { keyset, like } from '../real-estate/keyset.js';
@@ -146,7 +147,8 @@ export class OrdersService {
     if (o.status !== 'pending') return { ok: false as const, ref: o.ref, reason: `Order ${o.ref} is ${o.status}.` };
     const money = await this.repo.plainLines(tx, o);
     const total = totalOf(money);
-    if (pay.amount !== total) return { ok: false as const, ref: o.ref, reason: `Paid ${fmt(pay.amount)} but ${o.ref} costs ${fmt(total)} RWF.` };
+    const stored = storedTotal(await storedValueOf(tx, o.ref));
+    if (pay.amount + stored !== total) return { ok: false as const, ref: o.ref, reason: `Paid ${fmt(pay.amount)} but ${o.ref} costs ${fmt(total)} RWF.` };
     let reserved = true;
     try {
       await this.stock.move(tx, this.saleMoves(o, money.lines, -1, 'sale'));
@@ -155,14 +157,16 @@ export class OrdersService {
       reserved = false;
     }
     const customer = await this.customerOf(tx, o);
-    const transactionId = await this.finance.sale(tx, {
+    const source = { type: 'order', id: o.id, ref: o.ref };
+    if (stored) await this.finance.storedSale(tx, stored, `Points and cards on ${o.ref}`, source);
+    const transactionId = pay.amount ? await this.finance.sale(tx, {
       method: pay.method,
-      amount: total,
+      amount: pay.amount,
       memo: `Order ${o.ref}`,
       source: { type: 'order', id: o.id, ref: o.ref },
       counterparty: customer?.name ?? 'Online customer',
       reference: pay.reference,
-    });
+    }) : undefined;
     const now = this.clock.now();
     const next = await this.save(tx, o, {
       paymentStatus: 'paid',
@@ -177,10 +181,20 @@ export class OrdersService {
     return { ok: true as const, ref: o.ref };
   }
 
+  /** Cash on delivery ordered online: the stock is taken now, the money is collected at the door. */
+  async confirmCod(tx: Tx, orderId: string) {
+    const o = found((await tx.select().from(orders).where(eq(orders.id, orderId)).for('update'))[0], 'Order');
+    const money = await this.repo.plainLines(tx, o);
+    await this.stock.move(tx, this.saleMoves(o, money.lines, -1, 'sale'));
+    const next = await this.save(tx, o, { status: 'confirmed', confirmedAt: this.clock.now(), reserved: true, paymentMethod: 'cod' });
+    await this.record(next, `${o.ref} confirmed, cash on delivery`, { status: ['pending', 'confirmed'] });
+  }
+
   async expireOnline(tx: Tx, orderId: string) {
     const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
     if (!o || o.status !== 'pending' || o.paymentStatus !== 'unpaid') return;
     const next = await this.save(tx, o, { status: 'cancelled', note: 'Cancelled: not paid in time' });
+    await returnStoredValue(tx, o.ref);
     await this.record(next, `${o.ref} expired unpaid`, { status: ['pending', 'cancelled'] });
   }
 
@@ -503,11 +517,14 @@ export class OrdersService {
       if (o.status === 'draft' || o.status === 'cancelled') throw new AppError('conflict', `A ${o.status} order can't take a payment.`);
       if (o.paymentStatus !== 'unpaid') throw new AppError('conflict', 'This order is already paid.');
       const total = totalOf(await this.repo.plainLines(tx, o));
-      if (input.amount !== total) throw new AppError('invalid', `Amount must equal ${fmt(total)} RWF. Partial payments aren't supported yet.`);
+      const stored = storedTotal(await storedValueOf(tx, o.ref));
+      const due = total - stored;
+      if (input.amount !== due) throw new AppError('invalid', `Amount must equal ${fmt(due)} RWF. Partial payments aren't supported yet.`);
+      if (stored) await this.finance.storedSale(tx, stored, `Points and cards on ${o.ref}`, { type: 'order', id: o.id, ref: o.ref });
       const cash = {
         method: input.method,
         accountId: input.accountId,
-        amount: total,
+        amount: due,
         memo: `Order ${o.ref}`,
         source: { type: 'order', id: o.id, ref: o.ref },
         counterparty: (await this.customerOf(tx, o))?.name ?? 'Walk-in customer',
@@ -579,11 +596,15 @@ export class OrdersService {
       const released = o.reserved ? money.lines.reduce((s, l) => s + l.qty, 0) : 0;
       if (o.reserved) await this.stock.move(tx, this.saleMoves(o, money.lines, 1, 'cancel'));
       if (o.invoiceId && !paid) await this.finance.voidInvoice(tx, o.invoiceId, `Order ${o.ref} cancelled: ${reason}`);
-      if (paid) {
+      // Points and cards go back where they came from; only money that came in goes out.
+      const stored = await returnStoredValue(tx, o.ref);
+      const cash = total - stored;
+      if (paid && stored) await this.finance.storedRefund(tx, stored, `Points and cards back – cancelled ${o.ref}`, { type: 'order', id: o.id, ref: o.ref });
+      if (paid && cash > 0n) {
         const method: PaymentMethod = o.paymentMethod === 'cod' ? 'cash' : o.paymentMethod === 'invoice' ? 'bank' : o.paymentMethod;
         await this.finance.refund(tx, {
           method,
-          amount: total,
+          amount: cash,
           memo: `Refund – cancelled ${o.ref}`,
           source: { type: 'order', id: o.id, ref: o.ref },
           counterparty: (await this.customerOf(tx, o))?.name ?? 'Walk-in customer',
@@ -591,11 +612,11 @@ export class OrdersService {
         });
         const phone = o.payerPhone && normalizeRwPhone(o.payerPhone);
         if ((method === 'momo' || method === 'airtel') && phone)
-          await this.outbox.enqueue(tx, { type: 'shop.payout', payload: { provider: method, phone, amount: total.toString(), reference: `${o.ref}-refund`, notifyUserId: user.userId } });
+          await this.outbox.enqueue(tx, { type: 'shop.payout', payload: { provider: method, phone, amount: cash.toString(), reference: `${o.ref}-refund`, notifyUserId: user.userId } });
       }
       const next = await this.save(tx, o, { status: 'cancelled', note: `Cancelled: ${reason}`, undo: null, ...(paid && { paymentStatus: 'refunded' as const }) });
       await this.record(next, `Cancelled ${o.ref}: ${reason}`, { status: [o.status, 'cancelled'] });
-      return { released, refunded: paid ? total : 0n };
+      return { released, refunded: paid ? cash : 0n };
     });
   }
 

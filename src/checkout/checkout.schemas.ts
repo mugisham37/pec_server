@@ -19,6 +19,8 @@ export const cartBody = z.object({
   /** Staff tills only: prices and limits for a known customer. */
   partyId: id.optional(),
   phone: text(30).optional(),
+  /** Gift cards / store credit (by code) and, for a signed-in account, loyalty points. */
+  redeem: z.object({ codes: z.array(text(40)).max(5).default([]), points: z.number().int().min(0).max(100_000_000).default(0) }).optional(),
 });
 export const holdBody = cartBody.extend({ queueToken: id.optional() });
 export const orderBody = cartBody.extend({
@@ -67,3 +69,4 @@ export const priceListBody = z.object({
 });
 export const waitingRoomBody = z.object({ size: z.number().int().positive().max(100_000).nullable() });
 export const idParam = id;
+export const retryBody = z.object({ method: z.enum(['momo', 'airtel', 'card']), phone: z.string().max(20) });

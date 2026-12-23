@@ -57,6 +57,7 @@ export type IntentMetadata = {
   channel?: 'cash' | 'bank';
   suspenseEntryId?: string;
   originalIntentId?: string;
+  saveCard?: boolean;
 };
 
 export const paymentAttempts = finance.table(
@@ -107,7 +108,7 @@ export const providerSettings = finance.table(
   'provider_settings',
   {
     ...base(),
-    capability: text().$type<'mobile-money' | 'card' | 'fiscal' | 'tin'>().notNull(),
+    capability: text().$type<'mobile-money' | 'card' | 'fiscal' | 'tin' | 'sms' | 'email' | 'whatsapp'>().notNull(),
     provider: text().notNull(),
     mode: providerMode().notNull().default('sim'),
     /** AES-GCM sealed JSON. Write-only over the API. */
@@ -120,5 +121,23 @@ export const providerSettings = finance.table(
 export const providerCalls = finance.table(
   'provider_calls',
   { ...base(), provider: text().notNull(), operation: text().notNull(), ok: boolean().notNull(), ms: integer().notNull(), error: text(), reference: text() },
+  (t) => indexes(t),
+);
+
+/** A party's saved way to pay or be paid. `secret` (phone, bank account or card token) is sealed with PII_KEY. */
+export const paymentMethods = finance.table(
+  'payment_methods',
+  {
+    ...base(),
+    /** Column `party_id`, so merging parties moves it. */
+    partyId: uuid().notNull(),
+    kind: text().$type<'momo' | 'airtel' | 'bank' | 'card'>().notNull(),
+    label: text().notNull().default(''),
+    secret: text().notNull(),
+    /** For display: last digits only. */
+    last4: text().notNull(),
+    bank: text(),
+    isDefault: boolean().notNull().default(false),
+  },
   (t) => indexes(t),
 );

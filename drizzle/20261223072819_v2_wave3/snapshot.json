@@ -1,0 +1,7315 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "590a35d9-c2fd-41c2-8114-eb2e56625430",
+  "prevIds": [
+    "9da32f3f-b5aa-432a-8c17-e104f418c1fc"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "checkout_status"
+      ],
+      "writes": [
+        "s|enum|public.checkout_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "party_passkeys"
+      ],
+      "writes": [
+        "s|tbl|identity.party_passkeys",
+        "n|tbl|identity.party_passkeys",
+        "e|tbl|identity.party_passkeys",
+        "n|rel|identity.party_passkeys",
+        "n|type|identity.party_passkeys",
+        "n|rel|identity.party_passkeys_pkey",
+        "n|rel|identity.party_passkeys_credential_id_key"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "finance",
+        "payment_methods"
+      ],
+      "writes": [
+        "s|tbl|finance.payment_methods",
+        "n|tbl|finance.payment_methods",
+        "e|tbl|finance.payment_methods",
+        "n|rel|finance.payment_methods",
+        "n|type|finance.payment_methods",
+        "n|rel|finance.payment_methods_pkey"
+      ],
+      "reads": [
+        "n|sch|finance"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "bill_runs"
+      ],
+      "writes": [
+        "s|tbl|real_estate.bill_runs",
+        "n|tbl|real_estate.bill_runs",
+        "e|tbl|real_estate.bill_runs",
+        "n|rel|real_estate.bill_runs",
+        "n|type|real_estate.bill_runs",
+        "n|rel|real_estate.bill_runs_pkey",
+        "n|rel|real_estate.bill_runs_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "charge_pools"
+      ],
+      "writes": [
+        "s|tbl|real_estate.charge_pools",
+        "n|tbl|real_estate.charge_pools",
+        "e|tbl|real_estate.charge_pools",
+        "n|rel|real_estate.charge_pools",
+        "n|type|real_estate.charge_pools",
+        "n|rel|real_estate.charge_pools_pkey",
+        "n|rel|real_estate.charge_pools_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "deposit_settlements"
+      ],
+      "writes": [
+        "s|tbl|real_estate.deposit_settlements",
+        "n|tbl|real_estate.deposit_settlements",
+        "e|tbl|real_estate.deposit_settlements",
+        "n|rel|real_estate.deposit_settlements",
+        "n|type|real_estate.deposit_settlements",
+        "n|rel|real_estate.deposit_settlements_pkey",
+        "n|rel|real_estate.deposit_settlements_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "listings"
+      ],
+      "writes": [
+        "s|tbl|real_estate.listings",
+        "n|tbl|real_estate.listings",
+        "e|tbl|real_estate.listings",
+        "n|rel|real_estate.listings",
+        "n|type|real_estate.listings",
+        "n|rel|real_estate.listings_pkey",
+        "n|rel|real_estate.listings_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meter_readings"
+      ],
+      "writes": [
+        "s|tbl|real_estate.meter_readings",
+        "n|tbl|real_estate.meter_readings",
+        "e|tbl|real_estate.meter_readings",
+        "n|rel|real_estate.meter_readings",
+        "n|type|real_estate.meter_readings",
+        "n|rel|real_estate.meter_readings_pkey",
+        "n|rel|real_estate.meter_readings_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meters"
+      ],
+      "writes": [
+        "s|tbl|real_estate.meters",
+        "n|tbl|real_estate.meters",
+        "e|tbl|real_estate.meters",
+        "n|rel|real_estate.meters",
+        "n|type|real_estate.meters",
+        "n|rel|real_estate.meters_pkey",
+        "n|rel|real_estate.meters_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "payment_plans"
+      ],
+      "writes": [
+        "s|tbl|real_estate.payment_plans",
+        "n|tbl|real_estate.payment_plans",
+        "e|tbl|real_estate.payment_plans",
+        "n|rel|real_estate.payment_plans",
+        "n|type|real_estate.payment_plans",
+        "n|rel|real_estate.payment_plans_pkey",
+        "n|rel|real_estate.payment_plans_company_id_ref_unique"
+      ],
+      "reads": [
+        "n|sch|real_estate"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "commerce",
+        "shop_settings"
+      ],
+      "writes": [
+        "s|tbl|commerce.shop_settings",
+        "n|tbl|commerce.shop_settings",
+        "e|tbl|commerce.shop_settings",
+        "n|rel|commerce.shop_settings",
+        "n|type|commerce.shop_settings",
+        "n|rel|commerce.shop_settings_pkey",
+        "n|rel|commerce.shop_settings_company_id_unique"
+      ],
+      "reads": [
+        "n|sch|commerce"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "compliance",
+        "payroll_lines",
+        "staff_id"
+      ],
+      "writes": [
+        "s|col|compliance.payroll_lines.staff_id",
+        "n|col|compliance.payroll_lines.staff_id",
+        "e|col|compliance.payroll_lines.staff_id"
+      ],
+      "reads": [
+        "n|tbl|compliance.payroll_lines",
+        "n|sch|compliance"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "commerce",
+        "checkout_orders",
+        "stored_value"
+      ],
+      "writes": [
+        "s|col|commerce.checkout_orders.stored_value",
+        "n|col|commerce.checkout_orders.stored_value",
+        "e|col|commerce.checkout_orders.stored_value"
+      ],
+      "reads": [
+        "n|tbl|commerce.checkout_orders",
+        "n|sch|commerce"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "party_accounts",
+        "password_hash"
+      ],
+      "writes": [
+        "s|col|identity.party_accounts.password_hash",
+        "n|col|identity.party_accounts.password_hash",
+        "e|col|identity.party_accounts.password_hash"
+      ],
+      "reads": [
+        "n|tbl|identity.party_accounts",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "party_accounts",
+        "failed_sign_ins"
+      ],
+      "writes": [
+        "s|col|identity.party_accounts.failed_sign_ins",
+        "n|col|identity.party_accounts.failed_sign_ins",
+        "e|col|identity.party_accounts.failed_sign_ins"
+      ],
+      "reads": [
+        "n|tbl|identity.party_accounts",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "party_accounts",
+        "locked_until"
+      ],
+      "writes": [
+        "s|col|identity.party_accounts.locked_until",
+        "n|col|identity.party_accounts.locked_until",
+        "e|col|identity.party_accounts.locked_until"
+      ],
+      "reads": [
+        "n|tbl|identity.party_accounts",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "party_sessions",
+        "device_hash"
+      ],
+      "writes": [
+        "s|col|identity.party_sessions.device_hash",
+        "n|col|identity.party_sessions.device_hash",
+        "e|col|identity.party_sessions.device_hash"
+      ],
+      "reads": [
+        "n|tbl|identity.party_sessions",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "commerce",
+        "claims",
+        "replacement_ref"
+      ],
+      "writes": [
+        "s|col|commerce.claims.replacement_ref",
+        "n|col|commerce.claims.replacement_ref",
+        "e|col|commerce.claims.replacement_ref"
+      ],
+      "reads": [
+        "n|tbl|commerce.claims",
+        "n|sch|commerce"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "commerce",
+        "claims",
+        "refund_due"
+      ],
+      "writes": [
+        "s|col|commerce.claims.refund_due",
+        "n|col|commerce.claims.refund_due",
+        "e|col|commerce.claims.refund_due"
+      ],
+      "reads": [
+        "n|tbl|commerce.claims",
+        "n|sch|commerce"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "compliance",
+        "payroll_lines",
+        "user_id"
+      ],
+      "writes": [
+        "s|colprop|compliance.payroll_lines.user_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|compliance.payroll_lines",
+        "n|sch|compliance",
+        "n|col|compliance.payroll_lines.user_id"
+      ],
+      "sqlHash": "9dd4e5ac471be2cc"
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "compliance",
+        "payroll_lines"
+      ],
+      "writes": [
+        "s|uq|compliance.payroll_lines.payroll_lines_company_id_period_staff_id_unique",
+        "n|uq|compliance.payroll_lines.payroll_lines_company_id_period_staff_id_unique",
+        "e|uq|compliance.payroll_lines.payroll_lines_company_id_period_staff_id_unique",
+        "n|con|compliance.payroll_lines.payroll_lines_company_id_period_staff_id_unique",
+        "n|rel|compliance.payroll_lines_company_id_period_staff_id_unique"
+      ],
+      "reads": [
+        "n|tbl|compliance.payroll_lines",
+        "n|sch|compliance",
+        "n|col|compliance.payroll_lines.company_id",
+        "n|col|compliance.payroll_lines.period",
+        "n|col|compliance.payroll_lines.staff_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "compliance",
+        "payroll_lines",
+        "payroll_lines_staff_id_index"
+      ],
+      "writes": [
+        "s|idx|compliance.payroll_lines_staff_id_index",
+        "n|idx|compliance.payroll_lines_staff_id_index",
+        "e|idx|compliance.payroll_lines_staff_id_index",
+        "n|rel|compliance.payroll_lines_staff_id_index"
+      ],
+      "reads": [
+        "n|tbl|compliance.payroll_lines",
+        "n|sch|compliance",
+        "n|col|compliance.payroll_lines.staff_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "identity",
+        "party_passkeys",
+        "party_passkeys_company_id_created_at_index"
+      ],
+      "writes": [
+        "s|idx|identity.party_passkeys_company_id_created_at_index",
+        "n|idx|identity.party_passkeys_company_id_created_at_index",
+        "e|idx|identity.party_passkeys_company_id_created_at_index",
+        "n|rel|identity.party_passkeys_company_id_created_at_index"
+      ],
+      "reads": [
+        "n|tbl|identity.party_passkeys",
+        "n|sch|identity",
+        "n|col|identity.party_passkeys.company_id",
+        "n|col|identity.party_passkeys.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "identity",
+        "party_passkeys",
+        "party_passkeys_credential_id_index"
+      ],
+      "writes": [
+        "s|idx|identity.party_passkeys_credential_id_index",
+        "n|idx|identity.party_passkeys_credential_id_index",
+        "e|idx|identity.party_passkeys_credential_id_index",
+        "n|rel|identity.party_passkeys_credential_id_index"
+      ],
+      "reads": [
+        "n|tbl|identity.party_passkeys",
+        "n|sch|identity",
+        "n|col|identity.party_passkeys.credential_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "identity",
+        "party_passkeys",
+        "party_passkeys_user_id_index"
+      ],
+      "writes": [
+        "s|idx|identity.party_passkeys_user_id_index",
+        "n|idx|identity.party_passkeys_user_id_index",
+        "e|idx|identity.party_passkeys_user_id_index",
+        "n|rel|identity.party_passkeys_user_id_index"
+      ],
+      "reads": [
+        "n|tbl|identity.party_passkeys",
+        "n|sch|identity",
+        "n|col|identity.party_passkeys.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "finance",
+        "payment_methods",
+        "payment_methods_company_id_created_at_index"
+      ],
+      "writes": [
+        "s|idx|finance.payment_methods_company_id_created_at_index",
+        "n|idx|finance.payment_methods_company_id_created_at_index",
+        "e|idx|finance.payment_methods_company_id_created_at_index",
+        "n|rel|finance.payment_methods_company_id_created_at_index"
+      ],
+      "reads": [
+        "n|tbl|finance.payment_methods",
+        "n|sch|finance",
+        "n|col|finance.payment_methods.company_id",
+        "n|col|finance.payment_methods.created_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "finance",
+        "payment_methods",
+        "payment_methods_party_id_index"
+      ],
+      "writes": [
+        "s|idx|finance.payment_methods_party_id_index",
+        "n|idx|finance.payment_methods_party_id_index",
+        "e|idx|finance.payment_methods_party_id_index",
+        "n|rel|finance.payment_methods_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|finance.payment_methods",
+        "n|sch|finance",
+        "n|col|finance.payment_methods.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_key_idx",
+        "n|idx|real_estate.bill_runs_key_idx",
+        "e|idx|real_estate.bill_runs_key_idx",
+        "n|rel|real_estate.bill_runs_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_company_id_status_id_index",
+        "n|idx|real_estate.bill_runs_company_id_status_id_index",
+        "e|idx|real_estate.bill_runs_company_id_status_id_index",
+        "n|rel|real_estate.bill_runs_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.status",
+        "n|col|real_estate.bill_runs.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_company_id_party_id_index",
+        "n|idx|real_estate.bill_runs_company_id_party_id_index",
+        "e|idx|real_estate.bill_runs_company_id_party_id_index",
+        "n|rel|real_estate.bill_runs_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_company_id_parent_id_index",
+        "n|idx|real_estate.bill_runs_company_id_parent_id_index",
+        "e|idx|real_estate.bill_runs_company_id_parent_id_index",
+        "n|rel|real_estate.bill_runs_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_company_id_lease_id_index",
+        "n|idx|real_estate.bill_runs_company_id_lease_id_index",
+        "e|idx|real_estate.bill_runs_company_id_lease_id_index",
+        "n|rel|real_estate.bill_runs_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "bill_runs",
+        "bill_runs_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.bill_runs_company_id_property_id_index",
+        "n|idx|real_estate.bill_runs_company_id_property_id_index",
+        "e|idx|real_estate.bill_runs_company_id_property_id_index",
+        "n|rel|real_estate.bill_runs_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|real_estate.bill_runs.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_key_idx",
+        "n|idx|real_estate.charge_pools_key_idx",
+        "e|idx|real_estate.charge_pools_key_idx",
+        "n|rel|real_estate.charge_pools_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_company_id_status_id_index",
+        "n|idx|real_estate.charge_pools_company_id_status_id_index",
+        "e|idx|real_estate.charge_pools_company_id_status_id_index",
+        "n|rel|real_estate.charge_pools_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.status",
+        "n|col|real_estate.charge_pools.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_company_id_party_id_index",
+        "n|idx|real_estate.charge_pools_company_id_party_id_index",
+        "e|idx|real_estate.charge_pools_company_id_party_id_index",
+        "n|rel|real_estate.charge_pools_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_company_id_parent_id_index",
+        "n|idx|real_estate.charge_pools_company_id_parent_id_index",
+        "e|idx|real_estate.charge_pools_company_id_parent_id_index",
+        "n|rel|real_estate.charge_pools_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_company_id_lease_id_index",
+        "n|idx|real_estate.charge_pools_company_id_lease_id_index",
+        "e|idx|real_estate.charge_pools_company_id_lease_id_index",
+        "n|rel|real_estate.charge_pools_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "charge_pools",
+        "charge_pools_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.charge_pools_company_id_property_id_index",
+        "n|idx|real_estate.charge_pools_company_id_property_id_index",
+        "e|idx|real_estate.charge_pools_company_id_property_id_index",
+        "n|rel|real_estate.charge_pools_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|real_estate.charge_pools.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_key_idx",
+        "n|idx|real_estate.deposit_settlements_key_idx",
+        "e|idx|real_estate.deposit_settlements_key_idx",
+        "n|rel|real_estate.deposit_settlements_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_company_id_status_id_index",
+        "n|idx|real_estate.deposit_settlements_company_id_status_id_index",
+        "e|idx|real_estate.deposit_settlements_company_id_status_id_index",
+        "n|rel|real_estate.deposit_settlements_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.status",
+        "n|col|real_estate.deposit_settlements.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_company_id_party_id_index",
+        "n|idx|real_estate.deposit_settlements_company_id_party_id_index",
+        "e|idx|real_estate.deposit_settlements_company_id_party_id_index",
+        "n|rel|real_estate.deposit_settlements_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_company_id_parent_id_index",
+        "n|idx|real_estate.deposit_settlements_company_id_parent_id_index",
+        "e|idx|real_estate.deposit_settlements_company_id_parent_id_index",
+        "n|rel|real_estate.deposit_settlements_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_company_id_lease_id_index",
+        "n|idx|real_estate.deposit_settlements_company_id_lease_id_index",
+        "e|idx|real_estate.deposit_settlements_company_id_lease_id_index",
+        "n|rel|real_estate.deposit_settlements_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "deposit_settlements",
+        "deposit_settlements_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.deposit_settlements_company_id_property_id_index",
+        "n|idx|real_estate.deposit_settlements_company_id_property_id_index",
+        "e|idx|real_estate.deposit_settlements_company_id_property_id_index",
+        "n|rel|real_estate.deposit_settlements_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|real_estate.deposit_settlements.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_key_idx",
+        "n|idx|real_estate.listings_key_idx",
+        "e|idx|real_estate.listings_key_idx",
+        "n|rel|real_estate.listings_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_status_id_index",
+        "n|idx|real_estate.listings_company_id_status_id_index",
+        "e|idx|real_estate.listings_company_id_status_id_index",
+        "n|rel|real_estate.listings_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.status",
+        "n|col|real_estate.listings.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_party_id_index",
+        "n|idx|real_estate.listings_company_id_party_id_index",
+        "e|idx|real_estate.listings_company_id_party_id_index",
+        "n|rel|real_estate.listings_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_parent_id_index",
+        "n|idx|real_estate.listings_company_id_parent_id_index",
+        "e|idx|real_estate.listings_company_id_parent_id_index",
+        "n|rel|real_estate.listings_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_lease_id_index",
+        "n|idx|real_estate.listings_company_id_lease_id_index",
+        "e|idx|real_estate.listings_company_id_lease_id_index",
+        "n|rel|real_estate.listings_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_property_id_index",
+        "n|idx|real_estate.listings_company_id_property_id_index",
+        "e|idx|real_estate.listings_company_id_property_id_index",
+        "n|rel|real_estate.listings_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "listings",
+        "listings_company_id_status_market_district_amount_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.listings_company_id_status_market_district_amount_index",
+        "n|idx|real_estate.listings_company_id_status_market_district_amount_index",
+        "e|idx|real_estate.listings_company_id_status_market_district_amount_index",
+        "n|rel|real_estate.listings_company_id_status_market_district_amount_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|col|real_estate.listings.company_id",
+        "n|col|real_estate.listings.status",
+        "n|col|real_estate.listings.market",
+        "n|col|real_estate.listings.district",
+        "n|col|real_estate.listings.amount"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_key_idx",
+        "n|idx|real_estate.meter_readings_key_idx",
+        "e|idx|real_estate.meter_readings_key_idx",
+        "n|rel|real_estate.meter_readings_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_company_id_status_id_index",
+        "n|idx|real_estate.meter_readings_company_id_status_id_index",
+        "e|idx|real_estate.meter_readings_company_id_status_id_index",
+        "n|rel|real_estate.meter_readings_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.status",
+        "n|col|real_estate.meter_readings.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_company_id_party_id_index",
+        "n|idx|real_estate.meter_readings_company_id_party_id_index",
+        "e|idx|real_estate.meter_readings_company_id_party_id_index",
+        "n|rel|real_estate.meter_readings_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_company_id_parent_id_index",
+        "n|idx|real_estate.meter_readings_company_id_parent_id_index",
+        "e|idx|real_estate.meter_readings_company_id_parent_id_index",
+        "n|rel|real_estate.meter_readings_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_company_id_lease_id_index",
+        "n|idx|real_estate.meter_readings_company_id_lease_id_index",
+        "e|idx|real_estate.meter_readings_company_id_lease_id_index",
+        "n|rel|real_estate.meter_readings_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meter_readings",
+        "meter_readings_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meter_readings_company_id_property_id_index",
+        "n|idx|real_estate.meter_readings_company_id_property_id_index",
+        "e|idx|real_estate.meter_readings_company_id_property_id_index",
+        "n|rel|real_estate.meter_readings_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|real_estate.meter_readings.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_key_idx",
+        "n|idx|real_estate.meters_key_idx",
+        "e|idx|real_estate.meters_key_idx",
+        "n|rel|real_estate.meters_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_company_id_status_id_index",
+        "n|idx|real_estate.meters_company_id_status_id_index",
+        "e|idx|real_estate.meters_company_id_status_id_index",
+        "n|rel|real_estate.meters_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.status",
+        "n|col|real_estate.meters.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_company_id_party_id_index",
+        "n|idx|real_estate.meters_company_id_party_id_index",
+        "e|idx|real_estate.meters_company_id_party_id_index",
+        "n|rel|real_estate.meters_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_company_id_parent_id_index",
+        "n|idx|real_estate.meters_company_id_parent_id_index",
+        "e|idx|real_estate.meters_company_id_parent_id_index",
+        "n|rel|real_estate.meters_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_company_id_lease_id_index",
+        "n|idx|real_estate.meters_company_id_lease_id_index",
+        "e|idx|real_estate.meters_company_id_lease_id_index",
+        "n|rel|real_estate.meters_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "meters",
+        "meters_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.meters_company_id_property_id_index",
+        "n|idx|real_estate.meters_company_id_property_id_index",
+        "e|idx|real_estate.meters_company_id_property_id_index",
+        "n|rel|real_estate.meters_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.company_id",
+        "n|col|real_estate.meters.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_key_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_key_idx",
+        "n|idx|real_estate.payment_plans_key_idx",
+        "e|idx|real_estate.payment_plans_key_idx",
+        "n|rel|real_estate.payment_plans_key_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_company_id_status_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_company_id_status_id_index",
+        "n|idx|real_estate.payment_plans_company_id_status_id_index",
+        "e|idx|real_estate.payment_plans_company_id_status_id_index",
+        "n|rel|real_estate.payment_plans_company_id_status_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.status",
+        "n|col|real_estate.payment_plans.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_company_id_party_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_company_id_party_id_index",
+        "n|idx|real_estate.payment_plans_company_id_party_id_index",
+        "e|idx|real_estate.payment_plans_company_id_party_id_index",
+        "n|rel|real_estate.payment_plans_company_id_party_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.party_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_company_id_parent_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_company_id_parent_id_index",
+        "n|idx|real_estate.payment_plans_company_id_parent_id_index",
+        "e|idx|real_estate.payment_plans_company_id_parent_id_index",
+        "n|rel|real_estate.payment_plans_company_id_parent_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_company_id_lease_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_company_id_lease_id_index",
+        "n|idx|real_estate.payment_plans_company_id_lease_id_index",
+        "e|idx|real_estate.payment_plans_company_id_lease_id_index",
+        "n|rel|real_estate.payment_plans_company_id_lease_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_company_id_property_id_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_company_id_property_id_index",
+        "n|idx|real_estate.payment_plans_company_id_property_id_index",
+        "e|idx|real_estate.payment_plans_company_id_property_id_index",
+        "n|rel|real_estate.payment_plans_company_id_property_id_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.property_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "payment_plans",
+        "payment_plans_active_idx"
+      ],
+      "writes": [
+        "s|idx|real_estate.payment_plans_active_idx",
+        "n|idx|real_estate.payment_plans_active_idx",
+        "e|idx|real_estate.payment_plans_active_idx",
+        "n|rel|real_estate.payment_plans_active_idx"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|real_estate.payment_plans.lease_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "commerce",
+        "shop_settings",
+        "shop_settings_company_id_created_at_index"
+      ],
+      "writes": [
+        "s|idx|commerce.shop_settings_company_id_created_at_index",
+        "n|idx|commerce.shop_settings_company_id_created_at_index",
+        "e|idx|commerce.shop_settings_company_id_created_at_index",
+        "n|rel|commerce.shop_settings_company_id_created_at_index"
+      ],
+      "reads": [
+        "n|tbl|commerce.shop_settings",
+        "n|sch|commerce",
+        "n|col|commerce.shop_settings.company_id",
+        "n|col|commerce.shop_settings.created_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "identity",
+        "party_passkeys"
+      ],
+      "writes": [
+        "s|fk|identity.party_passkeys.party_passkeys_company_id_companies_id_fkey",
+        "n|fk|identity.party_passkeys.party_passkeys_company_id_companies_id_fkey",
+        "e|fk|identity.party_passkeys.party_passkeys_company_id_companies_id_fkey",
+        "n|con|identity.party_passkeys.party_passkeys_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|identity.party_passkeys",
+        "n|sch|identity",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|identity.party_passkeys.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "finance",
+        "payment_methods"
+      ],
+      "writes": [
+        "s|fk|finance.payment_methods.payment_methods_company_id_companies_id_fkey",
+        "n|fk|finance.payment_methods.payment_methods_company_id_companies_id_fkey",
+        "e|fk|finance.payment_methods.payment_methods_company_id_companies_id_fkey",
+        "n|con|finance.payment_methods.payment_methods_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|finance.payment_methods",
+        "n|sch|finance",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|finance.payment_methods.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "bill_runs"
+      ],
+      "writes": [
+        "s|fk|real_estate.bill_runs.bill_runs_company_id_companies_id_fkey",
+        "n|fk|real_estate.bill_runs.bill_runs_company_id_companies_id_fkey",
+        "e|fk|real_estate.bill_runs.bill_runs_company_id_companies_id_fkey",
+        "n|con|real_estate.bill_runs.bill_runs_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.bill_runs.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "bill_runs"
+      ],
+      "writes": [
+        "s|fk|real_estate.bill_runs.bill_runs_parent_id_charge_pools_id_fkey",
+        "n|fk|real_estate.bill_runs.bill_runs_parent_id_charge_pools_id_fkey",
+        "e|fk|real_estate.bill_runs.bill_runs_parent_id_charge_pools_id_fkey",
+        "n|con|real_estate.bill_runs.bill_runs_parent_id_charge_pools_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.bill_runs",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|col|real_estate.bill_runs.parent_id",
+        "n|col|real_estate.charge_pools.id",
+        "e|uniqueness|real_estate.charge_pools.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "charge_pools"
+      ],
+      "writes": [
+        "s|fk|real_estate.charge_pools.charge_pools_company_id_companies_id_fkey",
+        "n|fk|real_estate.charge_pools.charge_pools_company_id_companies_id_fkey",
+        "e|fk|real_estate.charge_pools.charge_pools_company_id_companies_id_fkey",
+        "n|con|real_estate.charge_pools.charge_pools_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.charge_pools.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "charge_pools"
+      ],
+      "writes": [
+        "s|fk|real_estate.charge_pools.charge_pools_property_id_properties_id_fkey",
+        "n|fk|real_estate.charge_pools.charge_pools_property_id_properties_id_fkey",
+        "e|fk|real_estate.charge_pools.charge_pools_property_id_properties_id_fkey",
+        "n|con|real_estate.charge_pools.charge_pools_property_id_properties_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.charge_pools",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.properties",
+        "n|sch|real_estate",
+        "n|col|real_estate.charge_pools.property_id",
+        "n|col|real_estate.properties.id",
+        "e|uniqueness|real_estate.properties.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "deposit_settlements"
+      ],
+      "writes": [
+        "s|fk|real_estate.deposit_settlements.deposit_settlements_company_id_companies_id_fkey",
+        "n|fk|real_estate.deposit_settlements.deposit_settlements_company_id_companies_id_fkey",
+        "e|fk|real_estate.deposit_settlements.deposit_settlements_company_id_companies_id_fkey",
+        "n|con|real_estate.deposit_settlements.deposit_settlements_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.deposit_settlements.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "deposit_settlements"
+      ],
+      "writes": [
+        "s|fk|real_estate.deposit_settlements.deposit_settlements_lease_id_leases_id_fkey",
+        "n|fk|real_estate.deposit_settlements.deposit_settlements_lease_id_leases_id_fkey",
+        "e|fk|real_estate.deposit_settlements.deposit_settlements_lease_id_leases_id_fkey",
+        "n|con|real_estate.deposit_settlements.deposit_settlements_lease_id_leases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.deposit_settlements",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.leases",
+        "n|sch|real_estate",
+        "n|col|real_estate.deposit_settlements.lease_id",
+        "n|col|real_estate.leases.id",
+        "e|uniqueness|real_estate.leases.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "listings"
+      ],
+      "writes": [
+        "s|fk|real_estate.listings.listings_company_id_companies_id_fkey",
+        "n|fk|real_estate.listings.listings_company_id_companies_id_fkey",
+        "e|fk|real_estate.listings.listings_company_id_companies_id_fkey",
+        "n|con|real_estate.listings.listings_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.listings",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.listings.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meter_readings"
+      ],
+      "writes": [
+        "s|fk|real_estate.meter_readings.meter_readings_company_id_companies_id_fkey",
+        "n|fk|real_estate.meter_readings.meter_readings_company_id_companies_id_fkey",
+        "e|fk|real_estate.meter_readings.meter_readings_company_id_companies_id_fkey",
+        "n|con|real_estate.meter_readings.meter_readings_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.meter_readings.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meter_readings"
+      ],
+      "writes": [
+        "s|fk|real_estate.meter_readings.meter_readings_parent_id_meters_id_fkey",
+        "n|fk|real_estate.meter_readings.meter_readings_parent_id_meters_id_fkey",
+        "e|fk|real_estate.meter_readings.meter_readings_parent_id_meters_id_fkey",
+        "n|con|real_estate.meter_readings.meter_readings_parent_id_meters_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meter_readings",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|col|real_estate.meter_readings.parent_id",
+        "n|col|real_estate.meters.id",
+        "e|uniqueness|real_estate.meters.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meters"
+      ],
+      "writes": [
+        "s|fk|real_estate.meters.meters_company_id_companies_id_fkey",
+        "n|fk|real_estate.meters.meters_company_id_companies_id_fkey",
+        "e|fk|real_estate.meters.meters_company_id_companies_id_fkey",
+        "n|con|real_estate.meters.meters_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.meters.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "meters"
+      ],
+      "writes": [
+        "s|fk|real_estate.meters.meters_unit_id_units_id_fkey",
+        "n|fk|real_estate.meters.meters_unit_id_units_id_fkey",
+        "e|fk|real_estate.meters.meters_unit_id_units_id_fkey",
+        "n|con|real_estate.meters.meters_unit_id_units_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.meters",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.units",
+        "n|sch|real_estate",
+        "n|col|real_estate.meters.unit_id",
+        "n|col|real_estate.units.id",
+        "e|uniqueness|real_estate.units.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "payment_plans"
+      ],
+      "writes": [
+        "s|fk|real_estate.payment_plans.payment_plans_company_id_companies_id_fkey",
+        "n|fk|real_estate.payment_plans.payment_plans_company_id_companies_id_fkey",
+        "e|fk|real_estate.payment_plans.payment_plans_company_id_companies_id_fkey",
+        "n|con|real_estate.payment_plans.payment_plans_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|real_estate.payment_plans.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "real_estate",
+        "payment_plans"
+      ],
+      "writes": [
+        "s|fk|real_estate.payment_plans.payment_plans_lease_id_leases_id_fkey",
+        "n|fk|real_estate.payment_plans.payment_plans_lease_id_leases_id_fkey",
+        "e|fk|real_estate.payment_plans.payment_plans_lease_id_leases_id_fkey",
+        "n|con|real_estate.payment_plans.payment_plans_lease_id_leases_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|real_estate.payment_plans",
+        "n|sch|real_estate",
+        "n|tbl|real_estate.leases",
+        "n|sch|real_estate",
+        "n|col|real_estate.payment_plans.lease_id",
+        "n|col|real_estate.leases.id",
+        "e|uniqueness|real_estate.leases.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "commerce",
+        "shop_settings"
+      ],
+      "writes": [
+        "s|fk|commerce.shop_settings.shop_settings_company_id_companies_id_fkey",
+        "n|fk|commerce.shop_settings.shop_settings_company_id_companies_id_fkey",
+        "e|fk|commerce.shop_settings.shop_settings_company_id_companies_id_fkey",
+        "n|con|commerce.shop_settings.shop_settings_company_id_companies_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|commerce.shop_settings",
+        "n|sch|commerce",
+        "n|tbl|platform.companies",
+        "n|sch|platform",
+        "n|col|commerce.shop_settings.company_id",
+        "n|col|platform.companies.id",
+        "e|uniqueness|platform.companies.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "name": "party_passkeys",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "name": "payment_methods",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "bill_runs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "charge_pools",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "deposit_settlements",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "listings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "meter_readings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "meters",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "name": "payment_plans",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "name": "shop_settings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "compliance",
+        "table": "payroll_lines",
+        "name": "staff_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "checkout_orders",
+        "name": "stored_value",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_accounts",
+        "name": "password_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_accounts",
+        "name": "failed_sign_ins",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_accounts",
+        "name": "locked_until",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "credential_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "user_handle",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "public_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "algorithm",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "counter",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "transports",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "last_used_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_sessions",
+        "name": "device_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "secret",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "last4",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "bank",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "is_default",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "period",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'period'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "monthly",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'monthly')::bigint",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "split",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'split'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "held",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'held')::bigint",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "market",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'kind'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "district",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'district'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "bedrooms",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'bedrooms')::int",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "reading",
+        "type": "numeric",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'value')::numeric",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "used",
+        "type": "numeric",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'used')::numeric",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "utility",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'type'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "number",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "data->>'number'",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "rate",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'rate')::bigint",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "property_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "unit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "lease_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "party_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "parent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "assignee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "due_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "data",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "instalments",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "(data->>'instalments')::int",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "claims",
+        "name": "replacement_ref",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "claims",
+        "name": "refund_due",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "company_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "count_variance_limit",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "100000",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "courier_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "courier_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "compliance",
+        "table": "payroll_lines",
+        "name": "payroll_lines_staff_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "staff_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_company_id_created_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_credential_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "credential_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_user_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "payment_methods_company_id_created_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "payment_methods_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_status_market_district_amount_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "market",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "district",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "amount",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_key_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "key is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_status_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_party_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "party_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_parent_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_lease_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_property_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "property_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_active_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lease_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "status = 'active'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "shop_settings_company_id_created_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "payment_methods_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_parent_id_charge_pools_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "parent_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "charge_pools",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_property_id_properties_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "property_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "properties",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_lease_id_leases_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "lease_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "leases",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_parent_id_meters_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "parent_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "meters",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_unit_id_units_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "unit_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "units",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_lease_id_leases_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "lease_id"
+        ],
+        "schemaTo": "real_estate",
+        "tableTo": "leases",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "shop_settings_company_id_companies_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "schemaTo": "platform",
+        "tableTo": "companies",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "finance",
+        "table": "payment_methods",
+        "name": "payment_methods_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "shop_settings_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "compliance",
+        "table": "payroll_lines",
+        "name": "payroll_lines_company_id_period_staff_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "period",
+          "staff_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "bill_runs",
+        "name": "bill_runs_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_company_id_ref_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id",
+          "ref"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "commerce",
+        "table": "shop_settings",
+        "name": "shop_settings_company_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "company_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "identity",
+        "table": "party_passkeys",
+        "name": "party_passkeys_credential_id_key",
+        "nameExplicit": false,
+        "columns": [
+          "credential_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_split_check",
+        "value": "data->>'split' in ('size', 'equal')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "charge_pools",
+        "name": "charge_pools_monthly_check",
+        "value": "(data->>'monthly')::bigint >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "deposit_settlements",
+        "name": "deposit_settlements_refund_check",
+        "value": "amount >= 0 and amount <= (data->>'held')::bigint",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_market_check",
+        "value": "data->>'kind' in ('rent', 'sale')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "listings",
+        "name": "listings_price_check",
+        "value": "amount > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meter_readings",
+        "name": "meter_readings_forward_check",
+        "value": "(data->>'value')::numeric >= (data->>'previous')::numeric",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_type_check",
+        "value": "data->>'type' in ('electricity', 'water')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "meters",
+        "name": "meters_rate_check",
+        "value": "(data->>'rate')::bigint > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_instalments_check",
+        "value": "(data->>'instalments')::int between 2 and 24",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "payment_plans",
+        "name": "payment_plans_amount_check",
+        "value": "amount > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"checkout_status\"]",
+      "set": {
+        "values": [
+          "pending",
+          "paid",
+          "expired",
+          "failed",
+          "cod"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"compliance\",\"payroll_lines\",\"user_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

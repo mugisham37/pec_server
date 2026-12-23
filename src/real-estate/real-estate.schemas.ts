@@ -111,7 +111,9 @@ export const leaseTermsSchema = z.object({
   extras: z.array(z.object({ name: text(80), monthly: z.coerce.number().int().nonnegative() })).max(10).optional(),
   breakClause: text(500).optional(),
   noticeDays: z.coerce.number().int().min(0).max(365).default(30),
-});
+  /** RWF per unit of `currency` used to price the first charges. */
+  fxRate: z.coerce.number().positive().max(100_000).optional(),
+}).refine((t) => t.currency === 'RWF' || (t.rentForeign && t.fxRate), { message: 'Give the USD rent and the rate.', path: ['rentForeign'] });
 
 export const createLeaseSchema = z.object({
   terms: leaseTermsSchema.optional(),
@@ -157,12 +159,19 @@ export const adjustmentSchema = z.object({ amount: zeroUp, reason: text(300).min
 export const landlordRateSchema = z.object({ bps: bps(5000) });
 export const propertyRateSchema = z.object({ bps: bps(3000).nullable() });
 
+/** `a,b,c` as the screens write filters in the URL. */
+const many = <T extends z.ZodType<unknown, string>>(item: T) => z.string().max(2000).transform((v) => v.split(',')).pipe(z.array(item).max(100)).optional();
+const flag = z.stringbool().optional();
 export const ticketsQuery = pageQuerySchema.extend({
-  status: MaintenanceTicket.shape.status.optional(),
-  priority: MaintenanceTicket.shape.priority.optional(),
+  status: many(MaintenanceTicket.shape.status),
+  priority: many(MaintenanceTicket.shape.priority),
   propertyId: uuid.optional(),
+  /** Property slugs. */
+  property: many(slug),
   assigneeId: uuid.optional(),
-  category: MaintenanceTicket.shape.category.unwrap().optional(),
+  category: many(MaintenanceTicket.shape.category.unwrap()),
+  /** Only tickets closed on or after this day, or still open. */
+  resolvedSince: IsoDate.optional(),
   q: search,
 });
 const category = MaintenanceTicket.shape.category.unwrap();
@@ -185,10 +194,18 @@ export const ticketPatchSchema = z.object({
   description: text(2000).optional(),
   assigneeId: uuid.nullable().optional(),
 });
+export const photosSchema = z.object({ uploadKeys: z.array(required(300)).min(1).max(10) });
 export const ticketStatusSchema = z.object({ status: z.enum(['open', 'assigned', 'in-progress', 'cancelled']) });
 export const closeSchema = z.object({ cost: zeroUp, chargeTo: z.enum(['landlord', 'tenant', 'pec']), vendor: text(120).optional(), note: text(300).optional() });
 
-export const dealsQuery = pageQuerySchema.extend({ stage: DealStage.optional(), ownerId: uuid.optional(), kind: Deal.shape.kind.optional(), q: search });
+export const dealsQuery = pageQuerySchema.extend({
+  stage: DealStage.optional(),
+  ownerId: uuid.optional(),
+  kind: many(Deal.shape.kind),
+  /** The pipeline board: nothing withdrawn, completed only this year. */
+  board: flag,
+  q: search,
+});
 export const listingSchema = z.object({
   title: required(120),
   kind: Deal.shape.kind,

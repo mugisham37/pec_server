@@ -1,4 +1,5 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { hostname } from 'node:os';
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { Queue } from 'bullmq';
@@ -12,9 +13,12 @@ import { EVENTS_QUEUE } from '../shared/outbox/bullmq.js';
 import { REDIS } from '../shared/redis.module.js';
 import { requestStats } from '../shared/request-stats.js';
 
+const REQUESTS_KEY = 'pec:requests';
+
 @Injectable()
-export class SystemHealthService implements OnModuleDestroy {
+export class SystemHealthService implements OnModuleInit, OnModuleDestroy {
   private queues?: Queue[];
+  private publisher?: NodeJS.Timeout;
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
@@ -23,10 +27,35 @@ export class SystemHealthService implements OnModuleDestroy {
   ) {}
 
   async onModuleDestroy() {
+    clearInterval(this.publisher);
     await Promise.all((this.queues ?? []).map((q) => q.close()));
   }
 
   /** `api` counts are this process only. */
+  /** Each API process (cluster or replica) publishes its own window; health adds them up. */
+  private publish() {
+    return this.redis
+      .multi()
+      .hset(REQUESTS_KEY, `${hostname()}:${process.pid}`, JSON.stringify({ ...requestStats(), at: Date.now() }))
+      .expire(REQUESTS_KEY, 60)
+      .exec();
+  }
+
+  onModuleInit() {
+    this.publisher = setInterval(() => void this.publish().catch(() => {}), 5_000).unref();
+  }
+
+  private async requests() {
+    await this.publish();
+    const own = requestStats();
+    const live = Object.values(await this.redis.hgetall(REQUESTS_KEY))
+      .map((v) => JSON.parse(v) as { requests: number; errors: number; at: number })
+      .filter((v) => v.at > Date.now() - 15_000);
+    const requests = live.reduce((n, v) => n + v.requests, 0);
+    const errors = live.reduce((n, v) => n + v.errors, 0);
+    return { windowSeconds: own.windowSeconds, processes: live.length, requests, errors, errorRate: requests ? errors / requests : 0 };
+  }
+
   async system() {
     const [beat, { queues, outboxLagSeconds }, backlog] = await Promise.all([
       this.redis.get(WORKER_HEARTBEAT),
@@ -37,7 +66,7 @@ export class SystemHealthService implements OnModuleDestroy {
     ]);
     const seen = beat ? Math.round((Date.now() - Number(beat)) / 1000) : null;
     return {
-      api: { up: true, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage.rss() / 1_048_576), ...requestStats() },
+      api: { up: true, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage.rss() / 1_048_576), ...(await this.requests()) },
       worker: { up: seen !== null, lastSeenSeconds: seen },
       queues,
       outboxLagSeconds,

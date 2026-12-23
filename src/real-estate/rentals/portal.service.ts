@@ -1,10 +1,10 @@
 /** The account side for tenants, landlords and contractors. Every read starts from the signed-in party. */
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { AccountSummaryRegistry, type UrgentItem } from '../../account/summary.js';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../../database/database.module.js';
 import { landlords, leases, maintenanceTickets, properties, rentInvoices, rentPayments, tenants, units } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { documents } from '../../database/schema/records.js';
 import { signatures } from '../../database/schema/templates.js';
 import { TxService } from '../../database/tx.service.js';
@@ -18,7 +18,7 @@ import { SignaturesService } from '../../templates/signatures.service.js';
 import { BookRepository } from '../book.repository.js';
 import { MaintenanceService } from '../maintenance.service.js';
 import * as v from '../views.js';
-import { add, find, must, patch, rwf, systemActor } from './records.js';
+import { add, find, must, patch, rwf, systemActor, R } from './records.js';
 import { day, one, req, str } from './shared.js';
 import { OwnersService } from './owners.service.js';
 import { TenancyService } from './tenancy.service.js';
@@ -37,7 +37,7 @@ const bodies = {
 };
 
 @Injectable()
-export class PortalService {
+export class PortalService implements OnModuleInit {
   constructor(
     private readonly tx: TxService,
     private readonly clock: Clock,
@@ -49,7 +49,37 @@ export class PortalService {
     private readonly tenancy: TenancyService,
     private readonly upkeep: UpkeepService,
     private readonly owners: OwnersService,
+    private readonly summaries: AccountSummaryRegistry,
   ) {}
+
+  onModuleInit() {
+    this.summaries.register({ key: 'real-estate', urgent: (partyId) => this.urgent(partyId) });
+  }
+
+  /** The tenant, landlord and contractor cards on the account home: nothing for people with none of those roles. */
+  private urgent(partyId: string): Promise<UrgentItem[]> {
+    const today = this.clock.today();
+    const rwfText = (n: bigint) => `${n.toLocaleString('en-US')} RWF`;
+    return this.tx.withTx(async (tx) => {
+      const items: UrgentItem[] = [];
+      const own = await tx.select({ id: leases.id }).from(leases).innerJoin(tenants, eq(tenants.id, leases.tenantId)).where(eq(tenants.partyId, partyId));
+      if (own.length) {
+        const book = await this.books.load(tx, { leaseIds: own.map((o) => o.id) });
+        const open = own.flatMap((o) => v.leaseOpenItems(book, o.id, today));
+        const total = v.sumOf(open, (i) => i.balance);
+        const late = v.sumOf(open.filter((i) => i.dueDate < today), (i) => i.balance);
+        if (late > 0n) items.push({ title: 'Your rent is overdue', detail: rwfText(late), href: '/account/tenant/rent', priority: 0 });
+        else if (total > 0n) items.push({ title: 'Your rent is due', detail: `${rwfText(total)} by ${open[0]!.dueDate}`, href: '/account/tenant/rent', priority: open[0]!.dueDate <= addDays(today, 3) ? 0 : 2 });
+      }
+      const approvals = await find(tx, 'approvals', eq(R.partyId, partyId), eq(R.status, 'pending')).limit(3);
+      for (const a of approvals) items.push({ title: `Approve a repair at ${a.data.property}`, detail: `${a.data.title} · ${rwfText(a.amount!)}`, href: '/account/landlord/approvals', priority: 1 });
+      const jobs = await find(tx, 'work-orders', eq(R.partyId, partyId), eq(R.status, 'issued')).limit(3);
+      for (const j of jobs) items.push({ title: `Job to do: ${j.data.title}`, href: '/account/contractor/work-orders', priority: 1 });
+      const quotes = await find(tx, 'quotes', eq(R.partyId, partyId), eq(R.status, 'requested')).limit(3);
+      for (const q of quotes) items.push({ title: `Quote wanted: ${q.data.title}`, href: '/account/contractor/quote-requests', priority: 1 });
+      return items;
+    });
+  }
 
   private parse<S extends z.ZodType>(schema: S, body: unknown): z.output<S> {
     const r = schema.safeParse(body ?? {});
@@ -318,7 +348,11 @@ export class PortalService {
       if (kind === 'quotes') {
         const body = this.parse(bodies.quote, input);
         await patch(tx, rec, { status: 'submitted', amount: BigInt(body.amount), data: body });
-      } else await patch(tx, rec, { status: 'done', ...this.upkeep.done(rec, this.parse(workDone, input)) });
+      } else {
+        // shortcut: the account screen sends no photos; verify them in storage (outside this transaction) if it starts to.
+        const { photos: _, ...done } = this.parse(workDone, input);
+        await patch(tx, rec, { status: 'done', ...this.upkeep.done(rec, done) });
+      }
     });
   }
 }

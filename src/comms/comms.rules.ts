@@ -1,3 +1,4 @@
+import { TRANSLATED_TEMPLATES } from './templates.i18n.js';
 export const CHANNELS = ['sms', 'email', 'whatsapp', 'in-app'] as const;
 export type Channel = (typeof CHANNELS)[number];
 export const LANGUAGES = ['en', 'rw', 'fr'] as const;
@@ -31,28 +32,37 @@ export const DEFAULT_TEMPLATES: Record<string, [string, string]> = {
   'maintenance.update': ['Repair {{ref}}', 'Repair {{ref}}: {{body}}'],
   'application.update': ['Your application', 'Hello {{name}}, {{body}}'],
   'viewing.booked': ['Viewing booked', 'Hello {{name}}, your viewing of {{unit}} is booked for {{when}}.'],
+  'viewing.reminder': ['Viewing reminder', 'Hello {{name}}, a reminder: your viewing of {{unit}} is on {{when}}.'],
   'payslip.ready': ['Your payslip for {{period}}', 'Hello {{name}}, your {{period}} pay is {{net}} RWF net. Sign in to see the payslip.'],
   'support.reply': ['Re: {{subject}} ({{ref}})', 'PEC support ({{ref}}): {{body}}'],
   generic: ['{{title}}', '{{body}}'],
 };
 
-/** Rows seeded per company; other channels and languages fall back to these. */
+const builtIn = (language: Language) => (language === 'en' ? DEFAULT_TEMPLATES : TRANSLATED_TEMPLATES[language]);
+
+/** Rows seeded per company, in every language; other channels fall back to these. */
 export const defaultTemplateRows = () =>
-  Object.entries(DEFAULT_TEMPLATES).flatMap(([eventKey, [subject, body]]) =>
-    (['sms', 'email'] as const).map((channel) => ({ eventKey, channel, language: 'en' as const, subject: channel === 'email' ? subject : '', body })),
+  LANGUAGES.flatMap((language) =>
+    Object.entries(builtIn(language)).flatMap(([eventKey, [subject, body]]) =>
+      (['sms', 'email'] as const).map((channel) => ({ eventKey, channel, language, subject: channel === 'email' ? subject : '', body })),
+    ),
   );
 
 type TemplateRow = { channel: Channel; language: Language; subject: string; body: string; active: boolean };
 
 /**
- * The company's template for channel and language, else its English one, else the built-in text.
- * `null` = the company switched this message off.
+ * The company's template in the person's language, else the built-in text in that language (unless the company
+ * switched the English one off), else the company's English one. `null` = the company switched this message off.
  */
 export function pickTemplate(rows: TemplateRow[], eventKey: string, channel: Channel, language: Language) {
-  const at = (c: Channel, l: Language) => rows.find((r) => r.channel === c && r.language === l);
-  const row = at(channel, language) ?? at(channel, 'en') ?? (channel === 'whatsapp' ? at('sms', language) ?? at('sms', 'en') : undefined);
-  if (row) return row.active ? { subject: row.subject, body: row.body } : null;
-  const [subject, body] = DEFAULT_TEMPLATES[eventKey] ?? DEFAULT_TEMPLATES.generic!;
+  const at = (l: Language) => rows.find((r) => r.channel === channel && r.language === l) ?? (channel === 'whatsapp' ? rows.find((r) => r.channel === 'sms' && r.language === l) : undefined);
+  const own = at(language);
+  if (own) return own.active ? { subject: own.subject, body: own.body } : null;
+  const english = at('en');
+  if (english && !english.active) return null;
+  const translated = language === 'en' ? undefined : TRANSLATED_TEMPLATES[language][eventKey];
+  if (english && !translated) return { subject: english.subject, body: english.body };
+  const [subject, body] = translated ?? DEFAULT_TEMPLATES[eventKey] ?? builtIn(language).generic!;
   return { subject, body };
 }
 

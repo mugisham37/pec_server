@@ -50,6 +50,16 @@ export const codHandovers = commerce.table(
   (t) => indexes(t),
 );
 
+/** Points and card amounts spent on one online order; kept so expiry or cancelling can give them back. */
+export type StoredValue = { partyId?: string; points: number; cards: { id: string; code: string; amount: string }[] };
+
+/** One row per company. */
+export const shopSettings = commerce.table(
+  'shop_settings',
+  { ...base(), countVarianceLimit: money().notNull().default(100_000n), courierUrl: text(), courierKey: text() },
+  (t) => [...indexes(t), unique().on(t.companyId)],
+);
+
 /** Gift cards and store credit. The liability sits in ledger account 2620. */
 export const giftCards = commerce.table(
   'gift_cards',
@@ -108,7 +118,7 @@ export const quotes = commerce.table(
 
 export const claims = commerce.table(
   'claims',
-  { ...base(), ref: text().notNull(), orderId: uuid().notNull(), orderRef: text().notNull(), kind: text().$type<'exchange' | 'warranty' | 'repair'>().notNull(), note: text().notNull(), serial: text(), status: text().$type<'open' | 'in-progress' | 'resolved' | 'rejected'>().notNull().default('open'), resolution: text() },
+  { ...base(), ref: text().notNull(), orderId: uuid().notNull(), orderRef: text().notNull(), kind: text().$type<'exchange' | 'warranty' | 'repair'>().notNull(), note: text().notNull(), serial: text(), status: text().$type<'open' | 'in-progress' | 'resolved' | 'rejected'>().notNull().default('open'), resolution: text(), replacementRef: text(), /** Owed to the customer when the replacement is cheaper. */ refundDue: money() },
   (t) => [...indexes(t), unique().on(t.companyId, t.ref)],
 );
 

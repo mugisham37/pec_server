@@ -11,24 +11,31 @@ export const FEATURES = ['real-estate', 'events', 'ecommerce'] as const;
 export type Feature = (typeof FEATURES)[number];
 export const isFeature = (v: string): v is Feature => (FEATURES as readonly string[]).includes(v);
 
-const PATHS: Record<'public' | 'account', [Feature, RegExp][]> = {
+type Surface = 'public' | 'account' | 'staff';
+const PATHS: Record<Surface, [Feature, RegExp][]> = {
+  // Only `@SignedIn` staff routes need this; `@Can` routes are told by their module.
+  staff: [
+    ['real-estate', /^(leases|rent-receipts|landlords|commission-rules|properties|units|tenants|maintenance|deals)\b/],
+    ['events', /^(events\/(?!stream)|ticket|venues)/],
+    ['ecommerce', /^(ecommerce|shop|pos|products|orders|customers|suppliers|stock)\b/],
+  ],
   public: [
     ['events', /^(events|queue|tickets|catalog\/events)\b/],
-    ['ecommerce', /^(catalog\/(products|categories)|track)\b/],
+    ['ecommerce', /^(catalog\/(products|categories)|track|shop)\b/],
     ['real-estate', /^(listings|properties|units|applications|leads)\b/],
   ],
   account: [
     ['real-estate', /^(rent|receipts|lease|maintenance|move-out|utilities|portfolio|tax)\b/],
     ['events', /^(tickets|transfers|waitlist)\b/],
-    ['ecommerce', /^(orders|returns|loyalty|addresses|business)\b/],
+    ['ecommerce', /^(orders|returns|loyalty|addresses|business|customer|checkout|supplier\/(purchase-orders|deliveries|quotes))\b/],
   ],
 };
 
 /** Which module a public or account URL belongs to; staff routes are told by their `@Can` module. */
-export function featureOfPath(url: string): { surface: 'public' | 'account'; feature: Feature } | undefined {
-  const m = /^\/api\/(public|account)\/v1\/([^?]*)/.exec(url);
+export function featureOfPath(url: string): { surface: Surface; feature: Feature } | undefined {
+  const m = /^\/api\/(?:(public|account)\/)?v1\/([^?]*)/.exec(url);
   if (!m) return undefined;
-  const surface = m[1] as 'public' | 'account';
+  const surface = (m[1] ?? 'staff') as Surface;
   const feature = PATHS[surface].find(([, re]) => re.test(m[2]!))?.[0];
   return feature && { surface, feature };
 }

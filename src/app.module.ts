@@ -1,3 +1,4 @@
+import { CalendarSourcesModule } from './calendar/calendar.sources.js';
 import { RentalsModule } from './real-estate/rentals/rentals.module.js';
 import { EventOpsModule } from './events/ops/ops.module.js';
 import { RetailModule } from './ecommerce/retail/retail.module.js';
@@ -37,7 +38,7 @@ import { RecordsModule } from './records/records.module.js';
 
 @Module({
   // SharedServicesModule comes before anything that registers a global interceptor, so idempotency stays outermost.
-  imports: [CoreModule, SharedServicesModule.forRoot({ worker: false }), OperationsModule, RateLimitModule, AuthModule, LedgerModule, FinanceModule, IdentityModule, OrgModule, PlatformModule, RealEstateModule, RentalsModule, ComplianceModule, HealthModule, ImportsModule, RecordsModule, EventsModule, EcommerceModule, PartiesModule, CommsModule, TemplatesModule, WorkModule, AnalyticsModule, LocationsModule, CheckoutModule, ProvidersModule.forRoot({ worker: false }), PaymentsModule.forRoot({ worker: false }), AccountSummaryModule, AccountModule, CalendarModule, HrModule, EventOpsModule, RetailModule],
+  imports: [CoreModule, SharedServicesModule.forRoot({ worker: false }), OperationsModule, RateLimitModule, AuthModule, LedgerModule, FinanceModule, IdentityModule, OrgModule, PlatformModule, RealEstateModule, RentalsModule, ComplianceModule, HealthModule, ImportsModule, RecordsModule, EventsModule, EcommerceModule, PartiesModule, CommsModule, TemplatesModule, WorkModule, AnalyticsModule, LocationsModule, CheckoutModule, ProvidersModule.forRoot({ worker: false }), PaymentsModule.forRoot({ worker: false }), AccountSummaryModule, CalendarSourcesModule, AccountModule, CalendarModule, HrModule, EventOpsModule, RetailModule],
   providers: [
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
     { provide: APP_FILTER, useClass: ProblemFilter },

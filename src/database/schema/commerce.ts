@@ -1,4 +1,5 @@
 import { boolean, index, integer, jsonb, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core';
+import type { StoredValue } from './shop.js';
 import { base, enumOf, indexes, money, ts } from './common.js';
 
 export const commerce = snakeCase.schema('commerce');
@@ -7,7 +8,7 @@ export const promoKind = enumOf('promo_kind', ['percent', 'amount', 'bxgy', 'bun
 export const redemptionStatus = enumOf('redemption_status', ['reserved', 'redeemed', 'released']);
 export const holdKind = enumOf('hold_kind', ['stock', 'ticket', 'seat']);
 export const holdStatus = enumOf('hold_status', ['active', 'converted', 'released', 'expired']);
-export const checkoutStatus = enumOf('checkout_status', ['pending', 'paid', 'expired', 'failed']);
+export const checkoutStatus = enumOf('checkout_status', ['pending', 'paid', 'expired', 'failed', 'cod']);
 export const checkoutKind = enumOf('checkout_kind', ['shop', 'ticket']);
 
 export const priceLists = commerce.table(
@@ -78,6 +79,7 @@ export const checkoutOrders = commerce.table(
     partyId: uuid(),
     amount: money().notNull(),
     intentId: text(),
+    storedValue: jsonb().$type<StoredValue>(),
     status: checkoutStatus().notNull().default('pending'),
     expiresAt: ts().notNull(),
   },

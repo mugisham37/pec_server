@@ -6,7 +6,7 @@ import type { Tx } from '../../database/database.module.js';
 import { TxService } from '../../database/tx.service.js';
 import { customers, orderLines, orders, variants, products } from '../../database/schema/ecommerce.js';
 import { promotionRedemptions } from '../../database/schema/commerce.js';
-import { giftCards, loyaltyEntries, posDiscounts, posSales, posShifts, type Tender } from '../../database/schema/shop.js';
+import { giftCards, posDiscounts, posSales, posShifts, type Tender } from '../../database/schema/shop.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
 import { LedgerService } from '../../finance/ledger/ledger.service.js';
 import { linkParty } from '../../parties/link.js';
@@ -23,7 +23,9 @@ import { allow, DEPT, found, tenant, supervise } from '../access.js';
 import { invoiceSplit, normalizeRwPhone } from '../ecommerce.rules.js';
 import { FinanceGateway } from '../finance.gateway.js';
 import { StockRepository } from '../stock.repository.js';
+import { storedTotal, takeStoredValue } from '../stored-value.js';
 import { parse, type Section } from './kit.js';
+import { paged } from './page.js';
 import { newRef, RetailSupport } from './support.js';
 
 const rwf = z.coerce.string().regex(/^\d{1,15}$/).transform((s) => BigInt(s));
@@ -179,15 +181,9 @@ export class PosService {
 
   private async redeem(tx: Tx, tender: Tender, orderRef: string, partyId: string | null) {
     const amount = BigInt(tender.amount);
-    if (tender.method === 'points') {
-      if (!partyId || (await this.support.points(tx, partyId)) < Number(amount)) throw new AppError('conflict', 'Not enough loyalty points.');
-      await tx.insert(loyaltyEntries).values({ ...tenant(), partyId, points: -Number(amount), reason: 'redeemed', orderRef });
-      return;
-    }
-    const [card] = await tx.select().from(giftCards).where(eq(giftCards.code, (tender.reference ?? '').trim().toUpperCase())).for('update');
-    if (!card || (card.expiresOn && card.expiresOn < this.clock.today())) throw new AppError('invalid', 'That gift card is not valid.');
-    if (card.balance < amount) throw new AppError('conflict', `The card has only ${card.balance} RWF.`);
-    await tx.update(giftCards).set({ balance: card.balance - amount }).where(eq(giftCards.id, card.id));
+    const card = tender.method === 'gift-card' ? [(tender.reference ?? '')] : [];
+    const used = await takeStoredValue(tx, { orderRef, max: amount, today: this.clock.today(), partyId: partyId ?? undefined, points: tender.method === 'points' ? Number(amount) : 0, codes: card });
+    if (storedTotal(used) !== amount) throw new AppError('conflict', tender.method === 'points' ? 'Not enough loyalty points.' : 'The card does not have that much.');
   }
 
   async sell(user: SessionUser, input: z.output<typeof saleBody>) {
@@ -257,9 +253,7 @@ export class PosService {
       for (const p of price.promotions)
         await tx.insert(promotionRedemptions).values({ ...t, promotionId: p.id, buyerKey: customer.partyId ?? 'walk-in', orderRef: ref, amount: p.amount, status: 'redeemed' });
       const [row] = await tx.insert(posSales).values({ ...t, shiftId: shift.id, clientId: input.clientId, orderId: o.id, orderRef: ref, total, tenders: input.tenders }).returning();
-      // Points are not earned on points spent.
-      const points = input.tenders.filter((x) => x.method === 'points').reduce((n, x) => n + BigInt(x.amount), 0n);
-      await this.support.earn(tx, customer.partyId, ref, total - points);
+      await this.support.earn(tx, customer.partyId, ref, total);
       await this.support.audit('order', o, ref, `Till sale ${ref}: ${total} RWF`, 'create');
       return row!;
     });
@@ -299,7 +293,10 @@ export class PosService {
   }
 
   readonly discounts: Section = {
-    list: () => this.tx.withTx((tx) => tx.select().from(posDiscounts).orderBy(desc(posDiscounts.createdAt)).limit(100)),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(tx, sql`select id, reason, amount, status, created_at as "createdAt" from commerce.pos_discounts where company_id = ${tenant().companyId}`, q, { sorts: ['createdAt', 'amount', 'status'], fallback: '-createdAt', search: ['reason'], status: true, money: ['amount'] }),
+      ),
     verbs: {
       approve: (user, id) => this.decide(user, id, 'approved'),
       reject: (user, id) => this.decide(user, id, 'rejected'),
@@ -317,22 +314,30 @@ export class PosService {
   }
 
   readonly sales: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) =>
-        (await tx.select().from(posSales).orderBy(desc(posSales.createdAt)).limit(100)).map((s) => ({ id: s.id, ref: s.orderRef, total: s.total, ebmNumber: s.ebmNumber, createdAt: s.createdAt })),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(tx, sql`select id, order_ref as ref, total, ebm_number as "ebmNumber", created_at as "createdAt" from commerce.pos_sales where company_id = ${tenant().companyId}`, q, { sorts: ['createdAt', 'total', 'ref'], fallback: '-createdAt', search: ['ref', 'ebmNumber'], money: ['total'] }),
       ),
     verbs: { ebm: async (_user, id) => void (await this.fiscalise(id)) },
   };
 
   readonly shifts: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) =>
-        (await tx.select().from(posShifts).orderBy(desc(posShifts.createdAt)).limit(100)).map((s) => ({ ...s, variance: s.counted === null ? null : s.counted - s.expected! })),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select id, status, opening_float as "openingFloat", expected, counted, counted - expected as variance, created_at as "createdAt" from commerce.pos_shifts where company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'status'], fallback: '-createdAt', status: true, money: ['openingFloat', 'expected', 'counted', 'variance'] },
+        ),
       ),
   };
 
   readonly giftCards: Section = {
-    list: () => this.tx.withTx((tx) => tx.select().from(giftCards).orderBy(desc(giftCards.createdAt)).limit(200)),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(tx, sql`select id, code, kind, initial, balance, expires_on as "expiresOn", created_at as "createdAt" from commerce.gift_cards where company_id = ${tenant().companyId}`, q, { sorts: ['createdAt', 'balance', 'code'], fallback: '-createdAt', search: ['code', 'kind'], money: ['initial', 'balance'] }),
+      ),
     create: (user, body) => {
       allow(user, 'create');
       const input = parse(
@@ -343,7 +348,8 @@ export class PosService {
       if (input.kind === 'credit') supervise(user);
       return this.tx.withTx(async (tx) => {
         const customer = input.phone ? await this.buyer(tx, input.phone, undefined) : undefined;
-        const code = newRef(input.kind === 'gift' ? 'GC' : 'SC');
+        // The code alone redeems online, so it is long.
+        const code = newRef(input.kind === 'gift' ? 'GC' : 'SC', 12);
         const [card] = await tx.insert(giftCards).values({ ...tenant(), code, kind: input.kind, initial: input.amount, balance: input.amount, partyId: customer?.partyId, expiresOn: input.expiresOn }).returning();
         const source = { type: 'gift-card', id: card!.id, ref: code };
         if (input.kind === 'credit') await this.support.journal(tx, `Store credit ${code}`, source, LEDGER.salesReturns, LEDGER.storedValue, input.amount);

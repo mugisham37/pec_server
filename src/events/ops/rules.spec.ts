@@ -1,4 +1,4 @@
-import { agentSale, breakEven, nps, settlement, tierPrice, withholding } from './rules.js';
+import { agentSale, breakEven, nps, settlement, tierPrice, withholding, parseNames } from './rules.js';
 
 describe('event operation rules', () => {
   it('moves prices by date and sold count, and discounts groups', () => {
@@ -22,4 +22,8 @@ describe('event operation rules', () => {
     expect(nps([10, 9, 7, 3])).toBe(25);
     expect(breakEven(1000n, 100n, 500n, 5, 0n)).toBe(4);
   });
+});
+
+it('reads a named list from CSV', () => {
+  expect(parseNames('Name,Phone\r\n"Uwase, Aline",0788111222,a@b.rw\n\nEric')).toEqual([{ name: 'Uwase, Aline', phone: '0788111222', email: 'a@b.rw' }, { name: 'Eric', phone: undefined, email: undefined }]);
 });

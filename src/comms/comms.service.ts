@@ -130,7 +130,7 @@ export class CommsService implements OnModuleInit {
       tx.select().from(messages).where(and(eq(messages.id, messageId), inArray(messages.status, ['queued', 'failed']))),
     );
     if (!m?.to || m.channel === 'in-app') return;
-    const provider = this.providers.for(m.channel);
+    const provider = await this.providers.for(m.channel);
     const set = (values: Partial<typeof messages.$inferInsert>) => this.tx.withTx((tx) => tx.update(messages).set(values).where(eq(messages.id, messageId)));
     try {
       const { providerRef } = await provider.send({ to: decrypt(this.key, m.to), subject: m.subject, body: decrypt(this.key, m.body) });

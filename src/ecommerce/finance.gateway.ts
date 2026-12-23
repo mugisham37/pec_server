@@ -100,6 +100,32 @@ export class FinanceGateway {
     return id;
   }
 
+  private async journal(tx: Tx, memo: string, source: Cash['source'], lines: [string, string, bigint][]) {
+    const side = { departmentId: DEPT };
+    for (const [dr, cr, amount] of lines)
+      if (amount) await this.ledger.post(tx, { date: this.clock.today(), memo, source, lines: [{ ...side, account: dr, debit: amount }, { ...side, account: cr, credit: amount }] });
+  }
+
+  /** Sale paid with points or a card: the liability becomes income, with its VAT. */
+  storedSale(tx: Tx, amount: bigint, memo: string, source: Cash['source']) {
+    return this.journal(tx, memo, source, [[LEDGER.storedValue, LEDGER.sales, amount], [LEDGER.sales, LEDGER.vat, invoiceSplit(amount).vat]]);
+  }
+
+  /** A refund or return given as store credit (or points/card value put back). */
+  storedRefund(tx: Tx, amount: bigint, memo: string, source: Cash['source']) {
+    return this.journal(tx, memo, source, [[LEDGER.salesReturns, LEDGER.storedValue, amount], [LEDGER.vat, LEDGER.salesReturns, invoiceSplit(amount).vat]]);
+  }
+
+  /** Unused store credit handed back as money. */
+  async payStored(tx: Tx, c: Cash) {
+    return this.move(tx, c, 'out', LEDGER.storedValue);
+  }
+
+  /** Goods sent back to the supplier: less owed, less stock, and the input VAT claimed on them is reversed. */
+  supplierCredit(tx: Tx, c: { net: bigint; vat: bigint; memo: string; source: Cash['source'] }) {
+    return this.journal(tx, c.memo, c.source, [[LEDGER.payable, LEDGER.inventory, c.net], [LEDGER.payable, LEDGER.vatInput, c.vat]]);
+  }
+
   /** Draft invoice totalling exactly the order total. `issueInvoice` books it after the order commits. */
   async invoiceOrder(tx: Tx, order: { id: string; ref: string }, customer: { name: string; tin?: string; email?: string; phone?: string; address?: string }, total: bigint) {
     const today = this.clock.today();

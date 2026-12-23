@@ -64,13 +64,13 @@ export const consents = identity.table(
 
 export const partyAccounts = identity.table(
   'party_accounts',
-  { ...base(), partyId: partyRef(), status: partyAccountStatus().notNull().default('invited'), invitedAt: ts(), lastSignInAt: ts() },
+  { ...base(), partyId: partyRef(), status: partyAccountStatus().notNull().default('invited'), invitedAt: ts(), lastSignInAt: ts(), passwordHash: text(), failedSignIns: integer().notNull().default(0), lockedUntil: ts() },
   (t) => [...indexes(t), unique().on(t.partyId)],
 );
 
 export const partySessions = identity.table(
   'party_sessions',
-  { ...base(), accountId: uuid().notNull().references(() => partyAccounts.id), partyId: partyRef(), tokenHash: text().notNull().unique(), expiresAt: ts().notNull(), revokedAt: ts(), ip: text(), userAgent: text() },
+  { ...base(), accountId: uuid().notNull().references(() => partyAccounts.id), partyId: partyRef(), tokenHash: text().notNull().unique(), expiresAt: ts().notNull(), revokedAt: ts(), ip: text(), userAgent: text(), /** Hash of the long-lived device cookie. */ deviceHash: text() },
   (t) => indexes(t),
 );
 
@@ -113,4 +113,21 @@ export const dataRequests = identity.table(
     error: text(),
   },
   (t) => [...indexes(t)],
+);
+
+/** WebAuthn credentials of party accounts; `userId` is the account id. */
+export const partyPasskeys = identity.table(
+  'party_passkeys',
+  {
+    ...base(),
+    credentialId: text().notNull().unique(),
+    userId: uuid().notNull(),
+    userHandle: text().notNull(),
+    publicKey: text().notNull(),
+    algorithm: text().notNull(),
+    counter: integer().notNull().default(0),
+    transports: jsonb().$type<string[]>(),
+    lastUsedAt: ts(),
+  },
+  (t) => indexes(t),
 );

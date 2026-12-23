@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
+import { CommsProviders } from '../comms/comms.providers.js';
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.module.js';
 import { providerCalls, providerSettings } from '../database/schema/payments.js';
@@ -27,6 +28,7 @@ export class ProvidersController {
     private readonly registry: ProviderRegistry,
     private readonly audit: AuditService,
     private readonly platformAudit: PlatformAuditService,
+    private readonly messaging: CommsProviders,
   ) {}
 
   /** Credential values never leave the server: only which keys are set. */
@@ -62,6 +64,8 @@ export class ProvidersController {
   @HttpCode(200)
   async test(@Body({ schema: testProviderSchema }) body: z.output<typeof testProviderSchema>) {
     try {
+      // Message providers have no harmless call to make: check that the settings are complete.
+      if (body.capability === 'sms' || body.capability === 'email' || body.capability === 'whatsapp') return { ok: true, mode: await this.messaging.check(body.capability, body.companyId) };
       const { adapter, mode } = await this.registry.resolve<{ ping(): Promise<void> }>(body.provider, body.capability, body.companyId, true);
       await adapter.ping();
       return { ok: true, mode };

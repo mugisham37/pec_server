@@ -1,7 +1,7 @@
-export const PROVIDERS = ['momo', 'airtel', 'flutterwave', 'rra'] as const;
+export const PROVIDERS = ['momo', 'airtel', 'flutterwave', 'rra', 'africastalking', 'pindo', 'whatsapp', 'smtp', 'resend'] as const;
 export type ProviderName = (typeof PROVIDERS)[number];
-export type Capability = 'mobile-money' | 'card' | 'fiscal' | 'tin';
-export const CAPABILITY: Record<ProviderName, Capability[]> = { momo: ['mobile-money'], airtel: ['mobile-money'], flutterwave: ['card'], rra: ['fiscal', 'tin'] };
+export type Capability = 'mobile-money' | 'card' | 'fiscal' | 'tin' | 'sms' | 'email' | 'whatsapp';
+export const CAPABILITY: Record<ProviderName, Capability[]> = { momo: ['mobile-money'], airtel: ['mobile-money'], flutterwave: ['card'], rra: ['fiscal', 'tin'], africastalking: ['sms'], pindo: ['sms'], whatsapp: ['whatsapp'], smtp: ['email'], resend: ['email'] };
 export type Mode = 'sim' | 'sandbox' | 'live';
 export type Credentials = Record<string, string>;
 
@@ -10,7 +10,7 @@ export type PayoutRequest = { reference: string; amount: bigint; currency: strin
 /** `originalRef` is the providerRef of the collection being refunded. */
 export type RefundRequest = PayoutRequest & { originalRef: string };
 export type ProviderStatus = 'pending' | 'succeeded' | 'failed';
-export type ProviderResult = { providerRef: string; status: ProviderStatus; fee?: bigint; reason?: string; redirectUrl?: string };
+export type ProviderResult = { providerRef: string; status: ProviderStatus; fee?: bigint; reason?: string; redirectUrl?: string; /** A reusable card token from a successful card payment. */ card?: { token: string; last4: string; brand?: string } };
 export type OperationKind = 'collect' | 'payout' | 'refund';
 export type Hook = { headers: Record<string, string | string[] | undefined>; raw: string; body: unknown; query: Record<string, unknown> };
 

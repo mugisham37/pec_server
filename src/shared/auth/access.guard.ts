@@ -6,7 +6,7 @@ import { AuthenticationGuard } from '@nestjs/authentication';
 import type { Env } from '../../config/env.js';
 import { check } from '../../domain/permissions.js';
 import { Clock } from '../clock.js';
-import { FeatureService, isFeature } from '../features.js';
+import { featureOfPath, FeatureService, isFeature } from '../features.js';
 import { AppError } from '../errors.js';
 import { ACCESS, type Access } from './decorators.js';
 import { hmac } from './secrets.js';
@@ -46,7 +46,8 @@ export class AccessGuard implements CanActivate {
       if (!same(String(req.headers[CSRF_HEADER] ?? ''), expected)) throw new AppError('forbidden', 'Missing or wrong CSRF token. Reload and try again.');
     }
     this.authorize(access, user, unsafe);
-    if (access.kind === 'can' && isFeature(access.module) && user.companyId) await this.features.assert(user.companyId, access.module);
+    const feature = access.kind === 'can' ? (isFeature(access.module) ? access.module : undefined) : access.kind === 'signed-in' ? featureOfPath(req.url ?? '')?.feature : undefined;
+    if (feature && user.companyId) await this.features.assert(user.companyId, feature);
     req.sessionUser = user;
     return true;
   }

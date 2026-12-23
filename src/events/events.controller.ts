@@ -222,12 +222,6 @@ export class EventsController {
     return this.box.message(me, key, body.message, body.channel);
   }
 
-  @Post(':slug/orders')
-  @Idempotent()
-  @Can('events', 'sell')
-  sell(@CurrentUser() me: SessionUser, @Param('slug', slug) key: string, @Body({ schema: s.orderSchema }) body: s.OrderInput) {
-    return this.box.sell(me, key, body);
-  }
 
   @Post(':slug/income/:incomeId/received')
   @HttpCode(200)

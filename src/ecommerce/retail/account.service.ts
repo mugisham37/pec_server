@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { AccountSummaryRegistry, type UrgentItem } from '../../account/summary.js';
+import { Clock } from '../../shared/clock.js';
 import { z } from 'zod';
 import type { Tx } from '../../database/database.module.js';
 import { TxService } from '../../database/tx.service.js';
@@ -23,7 +25,7 @@ type AccountSection = { list: () => Promise<Row[]>; create?: (body: Body) => Pro
 
 /** Every query starts from the signed-in party's own customer or supplier rows. */
 @Injectable()
-export class AccountRetailService {
+export class AccountRetailService implements OnModuleInit {
   constructor(
     private readonly tx: TxService,
     private readonly returnsService: ReturnsService,
@@ -31,7 +33,57 @@ export class AccountRetailService {
     private readonly purchasing: PurchasingService,
     private readonly trade: TradeService,
     private readonly support: RetailSupport,
+    private readonly summaries: AccountSummaryRegistry,
+    private readonly clock: Clock,
   ) {}
+
+  onModuleInit() {
+    this.summaries.register({ key: 'shop-customer', urgent: () => this.customerUrgent() });
+    this.summaries.register({ key: 'shop-supplier', urgent: () => this.supplierUrgent() });
+  }
+
+  /** What the signed-in buyer can spend at checkout. */
+  balance() {
+    return this.tx.withTx(async (tx) => {
+      const cards = await tx
+        .select({ code: giftCards.code, kind: giftCards.kind, balance: giftCards.balance })
+        .from(giftCards)
+        .where(and(partyScope(giftCards.partyId), gt(giftCards.balance, 0n), sql`coalesce(${giftCards.expiresOn}, '9999-12-31') >= ${this.clock.today()}`));
+      return { points: await this.support.points(tx, AccountContext.require().partyId), cards };
+    });
+  }
+
+  private customerUrgent() {
+    return this.tx.withTx(async (tx): Promise<UrgentItem[]> => {
+      const ids = await this.customerIds(tx);
+      if (!ids.length) return [];
+      const items: UrgentItem[] = [];
+      for (const o of await tx.select().from(orders).where(and(inArray(orders.customerId, ids), sql`${orders.status} in ('dispatched', 'pending')`)).limit(10))
+        if (o.status === 'dispatched') items.push({ title: `Order ${o.ref} is on the way`, detail: 'Have your delivery code ready.', href: '/account/customer/orders', priority: 0 });
+        else if (o.paymentStatus === 'unpaid') items.push({ title: `Order ${o.ref} is waiting for payment`, href: '/account/customer/orders', priority: 1 });
+      for (const q of await tx.select().from(quotes).where(and(inArray(quotes.customerId, ids), eq(quotes.status, 'sent'), sql`${quotes.validUntil} >= ${this.clock.today()}`)).limit(10))
+        items.push({ title: `Quote ${q.ref} is waiting for you`, detail: `Valid until ${q.validUntil}`, href: '/account/customer/business', priority: 1 });
+      return items;
+    });
+  }
+
+  private supplierUrgent() {
+    return this.tx.withTx(async (tx): Promise<UrgentItem[]> => {
+      const ids = await this.supplierIds(tx);
+      if (!ids.length) return [];
+      const orders_ = await tx
+        .select({ ref: purchaseOrders.ref })
+        .from(purchaseOrders)
+        .where(and(inArray(purchaseOrders.supplierId, ids), eq(purchaseOrders.status, 'sent'), sql`not exists (select 1 from commerce.po_confirmations c where c.purchase_order_id = ${purchaseOrders.id})`))
+        .limit(10);
+      const asked = (await tx.select().from(rfqs).where(and(eq(rfqs.status, 'open'), sql`${rfqs.closesOn} >= ${this.clock.today()}`)).limit(100)).filter((r) => r.supplierIds.some((s) => ids.includes(s)));
+      const sent = await tx.select({ rfqId: rfqQuotes.rfqId }).from(rfqQuotes).where(inArray(rfqQuotes.supplierId, ids));
+      return [
+        ...orders_.map((o): UrgentItem => ({ title: `Confirm purchase order ${o.ref}`, href: '/account/supplier/purchase-orders', priority: 1 })),
+        ...asked.filter((r) => !sent.some((q) => q.rfqId === r.id)).map((r): UrgentItem => ({ title: `Quote requested: ${r.ref}`, detail: `Closes ${r.closesOn}`, href: '/account/supplier/quotes', priority: 1 })),
+      ];
+    });
+  }
 
   private async customerIds(tx: Tx) {
     return (await tx.select({ id: customers.id }).from(customers).where(partyScope(customers.partyId))).map((r) => r.id);

@@ -7,7 +7,7 @@ import { AppError } from '../shared/errors.js';
 
 export type Intent = typeof paymentIntents.$inferSelect;
 export type Subject = { type: string; id: string | null };
-export type Wanted = { amount?: bigint; method: string; phone?: string };
+export type Wanted = { amount?: bigint; method: string; phone?: string; savedPhone?: boolean };
 export type Described = { amount: bigint; direction: 'in' | 'out'; partyId?: string | null; phone?: string; name?: string; label: string };
 /** How the money moved, for the business record. */
 export type Booking = { method: PaymentMethod; accountId: string; reference: string };
@@ -20,6 +20,8 @@ export interface PaymentPurposeHandler {
   describe(tx: Tx, subject: Subject, wanted: Wanted, user: SessionUser): Promise<Described>;
   /** Calls the existing business service. Runs inside the intent's transaction. */
   apply(tx: Tx, intent: Intent, actor: SessionUser, booking: Booking): Promise<unknown>;
+  /** The provider refused: tell whoever must act. */
+  failed?(tx: Tx, intent: Intent, reason?: string): Promise<unknown>;
 }
 
 @Injectable()

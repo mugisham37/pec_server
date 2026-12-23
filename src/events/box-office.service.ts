@@ -6,7 +6,7 @@ import { and, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
-import { accounts, checkIns, companyProfile, events, holds, tickets, ticketSales, ticketTypes } from '../database/schema/index.js';
+import { accounts, checkIns, companyProfile, events, tickets, ticketSales, ticketTypes } from '../database/schema/index.js';
 import { at } from '../domain/dates.js';
 import { REFUND_THRESHOLD } from '../domain/rules.js';
 import { accountFor } from '../finance/finance.shared.js';
@@ -23,7 +23,7 @@ import { DomainEventHandlers } from '../shared/outbox/events.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { assertEvents, assertOpen } from './context.js';
-import { admitsOf, priceNow } from './ops/policy.js';
+import { admitsOf, heldByType } from './ops/policy.js';
 import { clean, EventsRepository, eventView, type EventRow } from './events.repository.js';
 import { otherIncomeOf, qrToken, splitVat, summary, ticketCode } from './events.rules.js';
 import type { OrderInput } from './events.schemas.js';
@@ -171,122 +171,77 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     return { ...clean(ticket), qr: qrToken(this.config.get('TICKET_QR_SECRET', { infer: true }), ticket) };
   }
 
-  /** One checkout: stock, limits and reference checked under the event's lock, then sales, tickets and ledger. */
-  sell(user: SessionUser, slug: string, input: OrderInput) {
-    assertEvents(user, 'sell');
+  /** Books a counter sale the shared checkout has already priced and checked (event locked by the caller). */
+  async recordSale(tx: Tx, user: SessionUser, ev: EventRow, lines: { ticketTypeId: string; name: string; qty: number; total: bigint }[], input: OrderInput) {
     const { companyId } = CompanyContext.require();
-    return this.tx.withTx(async (tx) => {
-      const ev = await this.repo.event(tx, { slug }, true);
-      if (ev.status !== 'on-sale' || ev.endsAt <= this.clock.now()) throw new AppError('conflict', `${ev.name} isn't on sale.`);
-      const wanted = new Map<string, number>();
-      for (const l of input.lines) if (l.qty) wanted.set(l.ticketTypeId, (wanted.get(l.ticketTypeId) ?? 0) + l.qty);
-      if (!wanted.size) throw new AppError('invalid', 'Pick a ticket category and quantity.');
-
-      const sm = summary(ev, await this.repo.snapshot(tx, [ev.id]));
-      const comp = input.comp;
-      const corporate = !comp && input.channel === 'corporate';
-      const method: Method = comp ? 'cash' : corporate ? 'bank' : input.method;
-      if (comp) {
-        const max = (ev.checkout as { comps?: number } | null)?.comps ?? 0;
-        const want = [...wanted.values()].reduce((a, b) => a + b, 0);
-        if (sm.comps + want > max) throw new AppError('conflict', `Only ${Math.max(0, max - sm.comps)} complimentary tickets left for this event.`);
+    const comp = input.comp;
+    const method: Method = comp ? 'cash' : input.method;
+    const reference = comp ? undefined : input.reference || undefined;
+    if (reference && method !== 'cash') {
+      // The same MoMo message must not pay two orders, even for two events at once.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ticket-ref:${companyId}:${reference.toUpperCase()}`}, 0))`);
+      const [dup] = await tx
+        .select({ orderRef: ticketSales.orderRef })
+        .from(ticketSales)
+        .where(sql`upper(${ticketSales.reference}) = ${reference.toUpperCase()}`)
+        .limit(1);
+      if (dup) throw new AppError('conflict', `This reference was already used on order ${dup.orderRef}.`);
+    }
+    // Walk-ins with no phone or email get no party record.
+    const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: input.buyerName, phone: input.buyerPhone, email: input.buyerEmail, role: 'buyer' }, { onlyIfReachable: true });
+    const sales: Sale[] = [];
+    const issued: (typeof tickets.$inferSelect)[] = [];
+    for (const l of lines) {
+      const accountId = l.total ? await this.accountId(tx, method, input.accountId) : null;
+      const ref = await this.numbering.next(tx, companyId, 'ticket');
+      const [sale] = await tx
+        .insert(ticketSales)
+        .values({
+          companyId,
+          createdBy: user.userId,
+          ref,
+          eventId: ev.id,
+          ticketTypeId: l.ticketTypeId,
+          qty: l.qty,
+          total: l.total,
+          method,
+          channel: comp ? 'comp' : 'box-office',
+          orderRef: sales[0]?.ref ?? ref,
+          reference,
+          accountId,
+          note: comp ? `Complimentary: ${comp.reason}` : input.note,
+          buyerName: input.buyerName,
+          buyerPhone: input.buyerPhone,
+          buyerEmail: input.buyerEmail,
+          partyId,
+          soldAt: this.clock.now(),
+          sellerId: user.userId,
+          status: 'paid',
+        })
+        .returning();
+      if (accountId) {
+        const transactionId = await this.move(tx, {
+          method,
+          counterparty: sale.buyerName,
+          reference,
+          accountId,
+          amount: l.total,
+          direction: 'in',
+          ledgerCode: TICKETS,
+          vat: true,
+          memo: `${l.qty} × ${l.name} – ${ev.name}`,
+          source: { type: 'ticket-sale', id: sale.id, ref },
+        });
+        await tx.update(ticketSales).set({ transactionId }).where(eq(ticketSales.id, sale.id));
+        sale.transactionId = transactionId;
       }
-      const reference = comp ? undefined : input.reference || undefined;
-      if (reference && method !== 'cash') {
-        // The same MoMo message must not pay two orders, even for two events at once.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`ticket-ref:${companyId}:${reference.toUpperCase()}`}, 0))`);
-        const [dup] = await tx
-          .select({ orderRef: ticketSales.orderRef })
-          .from(ticketSales)
-          .where(sql`upper(${ticketSales.reference}) = ${reference.toUpperCase()}`)
-          .limit(1);
-        if (dup) throw new AppError('conflict', `This reference was already used on order ${dup.orderRef}.`);
-      }
-
-      // Walk-ins with no phone or email get no party record.
-      const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: input.buyerName, phone: input.buyerPhone, email: input.buyerEmail, role: 'buyer' }, { onlyIfReachable: true });
-      const sales: Sale[] = [];
-      const issued: (typeof tickets.$inferSelect)[] = [];
-      for (const [ticketTypeId, qty] of wanted) {
-        const line = sm.byType.find((b) => b.ticketType.id === ticketTypeId);
-        if (!line) throw new AppError('not-found', 'Ticket category not found.');
-        const type = line.ticketType as typeof ticketTypes.$inferSelect;
-        if (type.paused) throw new AppError('conflict', `${type.name} sales are paused.`);
-        if (this.clock.today() > type.salesEnd) throw new AppError('conflict', `${type.name} sales ended on ${type.salesEnd}.`);
-        const [{ held }] = await tx
-          .select({ held: sql<number>`coalesce(sum(${holds.qty}), 0)`.mapWith(Number) })
-          .from(holds)
-          .where(and(eq(holds.ticketTypeId, ticketTypeId), eq(holds.status, 'active'), gt(holds.expiresAt, this.clock.now())));
-        const left = Math.max(0, line.left - held);
-        if (qty > left) throw new AppError('conflict', left ? `Only ${left} ${type.name} tickets left.` : `${type.name} is sold out.`);
-        if (type.maxPerOrder && qty > type.maxPerOrder) throw new AppError('invalid', `Max ${type.maxPerOrder} per order.`);
-        const total = comp ? 0n : BigInt(qty) * (await priceNow(tx, type, qty, this.clock.today()));
-        const accountId = total && !corporate ? await this.accountId(tx, method, input.accountId) : null;
-        const ref = await this.numbering.next(tx, companyId, 'ticket');
-        const [sale] = await tx
-          .insert(ticketSales)
-          .values({
-            companyId,
-            createdBy: user.userId,
-            ref,
-            eventId: ev.id,
-            ticketTypeId,
-            qty,
-            total,
-            method,
-            channel: comp ? 'comp' : input.channel,
-            orderRef: sales[0]?.ref ?? ref,
-            reference,
-            accountId,
-            note: comp ? `Complimentary: ${comp.reason}` : input.note,
-            buyerName: input.buyerName,
-            buyerPhone: input.buyerPhone,
-            buyerEmail: input.buyerEmail,
-            partyId,
-            soldAt: this.clock.now(),
-            sellerId: user.userId,
-            status: corporate ? 'pending' : 'paid',
-          })
-          .returning();
-        if (accountId) {
-          const transactionId = await this.move(tx, {
-            method,
-            counterparty: sale.buyerName,
-            reference,
-            accountId,
-            amount: total,
-            direction: 'in',
-            ledgerCode: TICKETS,
-            vat: true,
-            memo: `${qty} × ${type.name} – ${ev.name}`,
-            source: { type: 'ticket-sale', id: sale.id, ref },
-          });
-          await tx.update(ticketSales).set({ transactionId }).where(eq(ticketSales.id, sale.id));
-          sale.transactionId = transactionId;
-        }
-        issued.push(...(await this.issue(tx, ev, sale)));
-        const seats = input.lines.filter((l) => l.ticketTypeId === ticketTypeId).flatMap((l) => l.seatIds ?? []);
-        if (seats.length) await this.takeSeats(tx, ev.id, ticketTypeId, sales[0]?.ref ?? ref, seats, qty);
-        sales.push(sale);
-      }
-      const orderRef = sales[0].ref;
-      await this.logSale({ id: sales[0].id, ref: orderRef }, `${comp ? 'Issued' : 'Sold'} ${issued.length} tickets for ${ev.name}`, 'create', comp?.reason);
-      if (!corporate) await this.sendTickets(tx, ev, orderRef, issued.map((t) => t.code), { sms: !!(input.sms && input.buyerPhone), email: !!input.buyerEmail });
-      return { orderRef, sales: sales.map(clean), tickets: issued.map((t) => this.withQr(t)), total: sales.reduce((n, x) => n + x.total, 0n) };
-    });
-  }
-
-  /** Seats sold over the counter are kept as converted holds, which is what the public seat map reads. */
-  private async takeSeats(tx: Tx, eventId: string, ticketTypeId: string, orderRef: string, seats: string[], qty: number) {
-    if (new Set(seats).size !== qty) throw new AppError('invalid', 'Choose one seat per ticket.');
-    const taken = await tx
-      .select({ id: holds.id })
-      .from(holds)
-      .where(and(eq(holds.eventId, eventId), eq(holds.kind, 'seat'), inArray(holds.refId, seats), sql`(${holds.status} = 'converted' and exists (select 1 from events.ticket_sales s where s.order_ref = ${holds.orderRef} and s.event_id = ${eventId} and s.status <> 'refunded') or ${holds.status} = 'active' and ${holds.expiresAt} > ${this.clock.now().toISOString()})`))
-      .limit(1);
-    if (taken.length) throw new AppError('conflict', 'One of those seats was just taken.');
-    const { companyId, userId } = CompanyContext.require();
-    await tx.insert(holds).values(seats.map((refId) => ({ companyId, createdBy: userId, token: orderRef, kind: 'seat' as const, refId, ticketTypeId, eventId, qty: 1, status: 'converted' as const, expiresAt: this.clock.now(), orderRef })));
+      issued.push(...(await this.issue(tx, ev, sale)));
+      sales.push(sale);
+    }
+    const orderRef = sales[0].ref;
+    await this.logSale({ id: sales[0].id, ref: orderRef }, `${comp ? 'Issued' : 'Sold'} ${issued.length} tickets for ${ev.name}`, 'create', comp?.reason);
+    await this.sendTickets(tx, ev, orderRef, issued.map((t) => t.code), { sms: !!(input.sms && input.buyerPhone), email: !!input.buyerEmail });
+    return { orderRef, sales: sales.map(clean), tickets: issued.map((t) => this.withQr(t)), total: sales.reduce((n, x) => n + x.total, 0n) };
   }
 
   async issue(tx: Tx, ev: EventRow, sale: Sale) {
@@ -436,8 +391,14 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         rows.map((e) => e.id),
       );
       const money = await tx.select({ id: accounts.id, slug: accounts.slug, name: accounts.name, kind: accounts.kind }).from(accounts);
+      // What checkouts and agents are holding is not the counter's to sell.
+      const held = await heldByType(tx, this.clock.now());
       return {
-        events: rows.map((e) => ({ event: eventView(e), summary: summary(e, snapshot), ticketTypes: snapshot.types.filter((t) => t.eventId === e.id) })),
+        events: rows.map((e) => {
+          const sm = summary(e, snapshot);
+          const byType = sm.byType.map((b) => ({ ...b, left: Math.max(0, b.left - (held.get((b.ticketType as { id: string }).id) ?? 0)) }));
+          return { event: eventView(e), summary: { ...sm, byType }, ticketTypes: snapshot.types.filter((t) => t.eventId === e.id) };
+        }),
         shift: await this.shiftOf(tx, user.userId),
         accounts: money.filter((a) => a.kind !== 'bank' || a.slug === 'bk-main'),
       };

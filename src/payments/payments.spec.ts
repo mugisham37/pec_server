@@ -44,6 +44,7 @@ describe('markSucceeded', () => {
       none,
       { get: () => ({ apply }) } as never,
       none,
+      none,
     );
     await service.markSucceeded('i', { providerRef: 'p1' });
     await service.markSucceeded('i', { providerRef: 'p1' });

@@ -1,7 +1,8 @@
+import { AccountSummaryRegistry, type UrgentItem } from '../../account/summary.js';
 import { randomBytes } from 'node:crypto';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { CommsService } from '../../comms/comms.service.js';
 import type { Env } from '../../config/env.js';
@@ -9,6 +10,9 @@ import type { Tx } from '../../database/database.module.js';
 import { TxService } from '../../database/tx.service.js';
 import { eventRecords } from '../../database/schema/events-v2.js';
 import { events, ticketSales, ticketTypes, tickets } from '../../database/schema/events.js';
+import { invoices } from '../../database/schema/finance.js';
+import { signatures } from '../../database/schema/templates.js';
+import { normalizeRwPhone } from '../../ecommerce/ecommerce.rules.js';
 import { paymentIntents } from '../../database/schema/payments.js';
 import { at, kigaliDate } from '../../domain/dates.js';
 import { InvoicesService } from '../../finance/invoices/invoices.service.js';
@@ -34,8 +38,8 @@ import { assertEvents, assertOpen } from '../context.js';
 import { EventsRepository, clean, type EventRow } from '../events.repository.js';
 import { splitVat, summary } from '../events.rules.js';
 import { KINDS, SYSTEM_KINDS, type ActionInput, type KindName, type recordBody, type patchBody } from './kinds.js';
-import { availableOf, priceNow } from './policy.js';
-import { agentSale, breakEven, nps, settlement, withholding, type Deal } from './rules.js';
+import { assertBuyerCap, feeFor, policyOf, priceNow, reserve } from './policy.js';
+import { agentSale, breakEven, nps, parseNames, settlement, withholding, type Deal } from './rules.js';
 
 declare module '../../shared/outbox/events.js' {
   interface DomainEventMap {
@@ -44,7 +48,7 @@ declare module '../../shared/outbox/events.js' {
 }
 
 export type Rec = typeof eventRecords.$inferSelect;
-const ROLE_OF: Partial<Record<KindName, PartyRole>> = { artist: 'artist', partner: 'promoter', sponsor: 'sponsor', vendor: 'vendor', agent: 'agent', shift: 'contractor' };
+const ROLE_OF: Partial<Record<KindName, PartyRole>> = { booking: 'business-customer', artist: 'artist', partner: 'promoter', sponsor: 'sponsor', vendor: 'vendor', agent: 'agent', shift: 'contractor' };
 export const newCode = () => randomBytes(9).toString('base64url');
 const who = () => {
   const { companyId, userId } = CompanyContext.require();
@@ -70,9 +74,11 @@ export class OpsService implements OnModuleInit {
     private readonly signatures: SignaturesService,
     private readonly handlers: DomainEventHandlers,
     private readonly config: ConfigService<Env, true>,
+    private readonly summaries: AccountSummaryRegistry,
   ) {}
 
   onModuleInit() {
+    this.summaries.register({ key: 'events', urgent: (partyId) => this.urgent(partyId) });
     this.handlers.on('events.closed', 'partner-settlements', ({ eventId }) => this.settleAll(eventId));
     this.purposes.register({
       purposes: ['event-payout'],
@@ -145,9 +151,9 @@ export class OpsService implements OnModuleInit {
       const role = ROLE_OF[input.kind];
       let partyId = input.party && role ? await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { ...input.party, role }) : null;
       // Deliverables and booths belong to the sponsor or vendor they are for, so it shows in their account.
-      const parentId = (data.parentId ?? data.vendorId) as string | undefined;
+      const parentId = (data.parentId ?? data.vendorId ?? data.agentId) as string | undefined;
       if (parentId) partyId = (await this.get(tx, parentId)).partyId;
-      if (['artist', 'partner', 'sponsor', 'vendor', 'agent'].includes(input.kind) && !partyId) throw new AppError('invalid', 'Name the person or company.');
+      if (['artist', 'partner', 'sponsor', 'vendor', 'agent', 'booking'].includes(input.kind) && !partyId) throw new AppError('invalid', 'Name the person or company.');
       if (input.kind === 'policy' || input.kind === 'type-meta') {
         // One policy per event, one bundle setting per ticket type: saving again replaces it.
         await tx
@@ -156,21 +162,37 @@ export class OpsService implements OnModuleInit {
           .where(and(eq(eventRecords.eventId, ev!.id), eq(eventRecords.kind, input.kind), input.kind === 'type-meta' ? sql`${eventRecords.data}->>'ticketTypeId' = ${String(data.ticketTypeId)}` : undefined));
       }
       if (input.kind === 'guest') Object.assign(data, { requestedBy: user.userId });
+      let amount = BigInt(input.amount ?? 0);
+      if (input.kind === 'booking' && !amount) {
+        const [type] = await tx.select().from(ticketTypes).where(and(eq(ticketTypes.id, String(data.ticketTypeId)), eq(ticketTypes.eventId, ev!.id)));
+        if (!type) throw new AppError('not-found', 'Ticket category not found.');
+        amount = BigInt(data.qty as number) * (await priceNow(tx, type, data.qty as number, this.clock.today()));
+      }
       const rec = await this.insert(tx, {
         eventId: ev?.id ?? null,
         kind: input.kind,
         title: input.title,
         status: kind.status,
         partyId,
-        amount: BigInt(input.amount ?? 0),
+        amount,
         startsAt: input.startsAt,
         endsAt: input.endsAt,
         code: input.kind === 'guest' || input.kind === 'pass' ? `${input.kind === 'pass' ? 'PASS' : 'GST'}-${randomBytes(6).toString('hex').toUpperCase()}` : null,
         data,
       });
       await this.mirrorCue(tx, rec);
+      await this.hold(tx, rec);
       return clean(rec);
     });
+  }
+
+  /** Allocations and bookings keep their unsold tickets out of everyone else's reach. */
+  private async hold(tx: Tx, rec: Rec) {
+    if (rec.kind !== 'allocation' && rec.kind !== 'booking') return;
+    const d = rec.data as { ticketTypeId: string; qty: number; sold?: number };
+    const open = rec.kind === 'allocation' ? rec.status === 'active' : ['draft', 'quoted', 'invoiced'].includes(rec.status);
+    await this.repo.event(tx, { id: rec.eventId! }, true);
+    await reserve(tx, rec.id, rec.eventId!, d.ticketTypeId, open ? Number(d.qty) - Number(d.sold ?? 0) : 0);
   }
 
   update(user: SessionUser, id: string, input: z.output<typeof patchBody>, ifMatch?: number) {
@@ -179,6 +201,7 @@ export class OpsService implements OnModuleInit {
       const rec = await this.get(tx, id, true);
       if (ifMatch !== undefined && rec.version !== ifMatch) throw new AppError('conflict', 'Someone else changed this. Reload and try again.');
       if (SYSTEM_KINDS.includes(rec.kind as KindName)) throw new AppError('conflict', 'This record changes only through its actions.');
+      if (rec.kind === 'booking' && !['draft', 'quoted'].includes(rec.status)) throw new AppError('conflict', 'This booking is already invoiced.');
       const data = input.data && Object.keys(input.data).length ? this.parse(rec.kind as KindName, { ...rec.data, ...input.data }) : undefined;
       // Money terms are frozen once the other side has signed.
       if (['artist', 'partner'].includes(rec.kind) && ['signed', 'performed', 'paid'].includes(rec.status) && (input.amount || data)) throw new AppError('conflict', 'The terms are signed. Archive this and make a new offer.');
@@ -189,6 +212,8 @@ export class OpsService implements OnModuleInit {
         endsAt: input.endsAt,
         data: data && { ...rec.data, ...data },
       });
+      if (next.kind === 'allocation' && Number(next.data.qty) < Number(next.data.sold ?? 0)) throw new AppError('conflict', 'That is fewer than the agent has already sold.');
+      await this.hold(tx, next);
       await this.mirrorCue(tx, next);
       await this.log(next, 'Edited');
       return clean(next);
@@ -257,10 +282,21 @@ export class OpsService implements OnModuleInit {
         case 'allocation.sell':
           await this.sellFromAllocation(tx, next, ev!, input);
           break;
+        case 'booking.quote':
+          await this.quoteBooking(tx, next, ev!);
+          break;
+        case 'booking.invoice':
+          next = await this.invoiceBooking(tx, next, ev!);
+          break;
+        case 'booking.issue':
+          next = await this.issueBooking(user, tx, next, ev!, input.csv ?? '');
+          break;
         case 'cashup.sign-off':
           await this.signOff(user, tx, next);
           break;
       }
+      // A sale moves its own hold; everything else that changes the status does it here.
+      if (action !== 'sell') await this.hold(tx, next);
       await this.mirrorCue(tx, next);
       await this.log(next, `${action} ${rec.title}`);
       return clean(await this.get(tx, id));
@@ -293,18 +329,45 @@ export class OpsService implements OnModuleInit {
         date: r.createdAt,
         dueDate: r.endsAt,
         status: r.status,
-        actions: Object.entries(KINDS[r.kind as KindName].actions ?? {}).filter(([, x]) => x.from.includes(r.status)).map(([verb]) => verb),
+        url: r.data.signatureId ? `/account/documents/${String(r.data.signatureId)}` : undefined,
+        actions: [
+          ...Object.entries(KINDS[r.kind as KindName].actions ?? {}).filter(([, x]) => x.from.includes(r.status)).map(([verb]) => verb),
+          ...(r.data.signatureId && r.status === 'offered' ? ['send-code'] : []),
+        ],
       })),
     }));
   }
 
-  partnerAct(id: string, verb: 'sign' | 'decline' | 'approve' | 'query' | 'complete', input: { name?: string; reason?: string; note?: string }) {
+  async partnerAct(id: string, verb: 'sign' | 'decline' | 'approve' | 'query' | 'complete' | 'send-code', input: { name?: string; reason?: string; note?: string; code?: string }) {
     const partyId = AccountContext.require().partyId;
-    return this.tx.withTx(async (tx) => {
+    const own = async (tx: Tx) => {
       const rec = await this.get(tx, id, true);
       if (rec.partyId !== partyId) throw new AppError('not-found', 'Record not found.');
+      return rec;
+    };
+    // A contract drawn from a template is a document signature: its code and its file check happen there.
+    if (verb === 'send-code' || verb === 'sign') {
+      const signing = await this.tx.withTx(async (tx) => {
+        const rec = await own(tx);
+        const signatureId = rec.data.signatureId as string | undefined;
+        if (!signatureId || rec.status !== 'offered') return undefined;
+        const [row] = await tx.select({ signedAt: signatures.signedAt }).from(signatures).where(eq(signatures.id, signatureId));
+        return { signatureId, signed: !!row?.signedAt };
+      });
+      if (verb === 'send-code') {
+        if (!signing) throw new AppError('conflict', 'There is nothing to sign with a code.');
+        await this.signatures.sendCode(signing.signatureId, { partyId });
+        return { status: 'offered' };
+      }
+      if (signing && !signing.signed) {
+        if (!input.code) throw new AppError('invalid', 'Ask for a code, then enter it to sign.');
+        await this.signatures.sign(signing.signatureId, { partyId }, { method: 'otp', code: input.code }, undefined);
+      }
+    }
+    return this.tx.withTx(async (tx) => {
+      const rec = await own(tx);
       const step = KINDS[rec.kind as KindName].actions?.[verb];
-      if (!step || !['sign', 'decline', 'approve', 'query', 'complete'].includes(verb)) throw new AppError('invalid', 'That action does not apply here.');
+      if (!step) throw new AppError('invalid', 'That action does not apply here.');
       if (!step.from.includes(rec.status)) throw new AppError('conflict', `This is ${rec.status}.`);
       if (verb === 'sign' && !input.name) throw new AppError('invalid', 'Type your full name to sign.');
       if (verb === 'query' && !input.reason) throw new AppError('invalid', 'Say what is wrong.');
@@ -334,7 +397,8 @@ export class OpsService implements OnModuleInit {
     const templateId = rec.data.templateId as string | undefined;
     if (templateId) {
       const doc = await this.templates.render(templateId, { data: { name: rec.title, event: ev.name, date: kigaliDate(ev.startsAt), venue: ev.venue, fee: String(rec.amount) }, link: { entityType: 'event', entityId: ev.id } });
-      await this.signatures.request(user, { documentId: doc.id, signers: [{ partyId: rec.partyId!, name: rec.title }] });
+      const { ids } = await this.signatures.request(user, { documentId: doc.id, signers: [{ partyId: rec.partyId!, name: rec.title }] });
+      rec = await this.set(tx, rec, { data: { ...rec.data, signatureId: ids[0] } });
     }
     await this.comms.send('event.changed', { partyId: rec.partyId! }, { event: ev.name, body: `You have an offer. Review and sign it in your account: ${this.link('/account/partner/contracts')}` }, { type: 'event', id: ev.id });
     return rec;
@@ -461,21 +525,23 @@ export class OpsService implements OnModuleInit {
   }
 
   private async sellFromAllocation(tx: Tx, allocation: Rec, ev: EventRow, input: ActionInput) {
-    const d = allocation.data as { agentId: string; ticketTypeId: string; qty: number; sold: number };
+    const d = allocation.data as { agentId: string; ticketTypeId: string; qty: number; sold: number; orders?: string[] };
     const qty = input.qty ?? 1;
-    if (ev.status !== 'on-sale') throw new AppError('conflict', `${ev.name} isn't on sale.`);
-    if (!input.phone || !input.buyerName) throw new AppError('invalid', "Give the buyer's name and phone.");
+    if (ev.status !== 'on-sale' || ev.endsAt <= this.clock.now()) throw new AppError('conflict', `${ev.name} isn't on sale.`);
+    const phone = input.phone && (normalizeRwPhone(input.phone) ?? input.phone);
+    if (!phone || !input.buyerName) throw new AppError('invalid', "Give the buyer's name and phone.");
     if (d.sold + qty > d.qty) throw new AppError('conflict', `Only ${d.qty - d.sold} left in this allocation.`);
     const agent = await this.get(tx, d.agentId, true);
     if (agent.status !== 'active') throw new AppError('conflict', 'This agent is suspended.');
     const [type] = await tx.select().from(ticketTypes).where(eq(ticketTypes.id, d.ticketTypeId));
-    // shortcut: allocations do not reserve capacity; the sale checks what is left right now.
-    if (qty > (await availableOf(tx, type!, this.clock.now()))) throw new AppError('conflict', `${type!.name} is sold out.`);
-    const price = BigInt(qty) * (await priceNow(tx, type!, qty, this.clock.today()));
+    await assertBuyerCap(tx, ev.id, phone, qty);
+    // Take the units out of the hold before the sale counts them.
+    await reserve(tx, allocation.id, ev.id, type!.id, d.qty - d.sold - qty);
+    const price = BigInt(qty) * ((await priceNow(tx, type!, qty, this.clock.today())) + feeFor(await policyOf(tx, ev.id), 'agent'));
     const { commission, fromFloat } = agentSale(price, Math.round(Number(agent.data.commissionPercent) * 100));
     const float = BigInt(agent.data.float as string);
     if (fromFloat > float) throw new AppError('conflict', 'Not enough float. Top up first.');
-    const order = await this.box.reserveOnline(tx, ev, [{ ticketTypeId: type!.id, qty, total: price }], { buyer: { name: input.buyerName, phone: input.phone }, method: 'cash', channel: 'agent', note: `Agent: ${agent.title}` });
+    const order = await this.box.reserveOnline(tx, ev, [{ ticketTypeId: type!.id, qty, total: price }], { buyer: { name: input.buyerName, phone }, method: 'cash', channel: 'agent', note: `Agent: ${agent.title}` });
     const [sale] = await tx.update(ticketSales).set({ status: 'paid' }).where(eq(ticketSales.id, order.id)).returning();
     const { net, vat } = splitVat(price);
     await this.ledger.post(tx, {
@@ -492,7 +558,193 @@ export class OpsService implements OnModuleInit {
     const issued = await this.box.issue(tx, ev, sale!);
     await this.box.sendTickets(tx, ev, order.orderRef, issued.map((t) => t.code), { sms: true, email: false });
     await this.set(tx, agent, { data: { ...agent.data, float: String(float - fromFloat) } });
-    await this.set(tx, allocation, { data: { ...d, sold: d.sold + qty } });
+    await this.set(tx, allocation, { data: { ...d, sold: d.sold + qty, orders: [...(d.orders ?? []), order.orderRef] } });
+  }
+
+  /* ---------------------------------------------------------------- the agent's own account */
+
+  /** The signed-in agent's records and what they were allocated. */
+  private async agentBook(tx: Tx) {
+    const agents = await tx.select().from(eventRecords).where(and(partyScope(eventRecords.partyId), eq(eventRecords.kind, 'agent'), ne(eventRecords.status, 'archived')));
+    const rows = agents.length
+      ? await tx
+          .select({ record: eventRecords, event: events, type: ticketTypes })
+          .from(eventRecords)
+          .innerJoin(events, eq(events.id, eventRecords.eventId))
+          .innerJoin(ticketTypes, sql`${ticketTypes.id}::text = ${eventRecords.data}->>'ticketTypeId'`)
+          .where(and(eq(eventRecords.kind, 'allocation'), ne(eventRecords.status, 'archived'), inArray(sql`${eventRecords.data}->>'agentId'`, agents.map((x) => x.id))))
+          .orderBy(desc(events.startsAt))
+          .limit(200)
+      : [];
+    return { agents, rows };
+  }
+
+  agentAllocations(id?: string) {
+    return this.tx.withTx(async (tx) => {
+      const { rows } = await this.agentBook(tx);
+      const today = this.clock.today();
+      const items = await Promise.all(
+        rows
+          .filter((r) => !id || r.record.id === id)
+          .map(async ({ record: r, event: ev, type }) => {
+            const d = r.data as { qty: number; sold: number };
+            const open = r.status === 'active' && ev.status === 'on-sale' && ev.endsAt > this.clock.now() && d.sold < d.qty;
+            const price = (await priceNow(tx, type, 1, today)) + feeFor(await policyOf(tx, ev.id), 'agent');
+            return { id: r.id, eventName: ev.name, type: type.name, startsAt: ev.startsAt, price, qty: d.qty, sold: d.sold, left: d.qty - d.sold, status: r.status, actions: open ? ['sell'] : [] };
+          }),
+      );
+      if (!id) return { items, nextCursor: null };
+      if (!items[0]) throw new AppError('not-found', 'Allocation not found.');
+      return items[0];
+    });
+  }
+
+  agentSell(id: string, input: { buyerName: string; phone: string; qty: number }) {
+    return this.tx.withTx(async (tx) => {
+      const { rows } = await this.agentBook(tx);
+      if (!rows.some((r) => r.record.id === id)) throw new AppError('not-found', 'Allocation not found.');
+      const rec = await this.get(tx, id, true);
+      if (rec.status !== 'active') throw new AppError('conflict', `This allocation is ${rec.status}.`);
+      await this.sellFromAllocation(tx, rec, await this.repo.event(tx, { id: rec.eventId! }, true), input);
+      return { status: 'sold' };
+    });
+  }
+
+  agentSales() {
+    return this.tx.withTx(async (tx) => {
+      const { rows } = await this.agentBook(tx);
+      const refs = rows.flatMap((r) => (r.record.data.orders as string[] | undefined) ?? []);
+      const items = refs.length
+        ? await tx
+            .select({ id: ticketSales.id, ref: ticketSales.ref, eventName: events.name, buyer: ticketSales.buyerName, qty: ticketSales.qty, amount: ticketSales.total, status: ticketSales.status, date: ticketSales.soldAt })
+            .from(ticketSales)
+            .innerJoin(events, eq(events.id, ticketSales.eventId))
+            .where(inArray(ticketSales.ref, refs))
+            .orderBy(desc(ticketSales.soldAt))
+            .limit(200)
+        : [];
+      return { items, nextCursor: null };
+    });
+  }
+
+  /** Float and commission: what the agent has left to sell with, and what they have earned. */
+  agentFloat() {
+    return this.tx.withTx(async (tx) => {
+      const { agents, rows } = await this.agentBook(tx);
+      const items = await Promise.all(
+        agents.map(async (a) => {
+          const refs = rows.filter((r) => r.record.data.agentId === a.id).flatMap((r) => (r.record.data.orders as string[] | undefined) ?? []);
+          const sales = refs.length ? await tx.select({ total: ticketSales.total }).from(ticketSales).where(and(inArray(ticketSales.ref, refs), eq(ticketSales.status, 'paid'))) : [];
+          const bps = Math.round(Number(a.data.commissionPercent) * 100);
+          const sold = sales.reduce((n, x) => n + x.total, 0n);
+          const commission = sales.reduce((n, x) => n + agentSale(x.total, bps).commission, 0n);
+          return { id: a.id, name: a.title, float: BigInt(a.data.float as string), commissionPercent: a.data.commissionPercent, sold, commission, status: a.status };
+        }),
+      );
+      return { items, nextCursor: null };
+    });
+  }
+
+  /* ---------------------------------------------------------------- corporate and block bookings */
+
+  private async bookingType(tx: Tx, rec: Rec) {
+    const [type] = await tx.select().from(ticketTypes).where(eq(ticketTypes.id, rec.data.ticketTypeId as string));
+    return type!;
+  }
+
+  private async quoteBooking(tx: Tx, rec: Rec, ev: EventRow) {
+    const type = await this.bookingType(tx, rec);
+    const d = rec.data as { qty: number; email?: string; phone?: string };
+    if (!d.email && !d.phone) throw new AppError('invalid', 'Add an email or phone to send the quote to.');
+    await this.comms.send('event.changed', { phone: d.phone, email: d.email }, { event: ev.name, body: `Quote: ${d.qty} × ${type.name} for ${ev.name}: ${rec.amount.toLocaleString('en-US')} RWF, VAT included. The tickets are held for you; reply to confirm and we will send the invoice.` }, { type: 'event', id: ev.id });
+  }
+
+  private async invoiceBooking(tx: Tx, rec: Rec, ev: EventRow) {
+    if (rec.amount <= 0n) throw new AppError('invalid', 'Set the amount first.');
+    const type = await this.bookingType(tx, rec);
+    const d = rec.data as { qty: number; email?: string; phone?: string };
+    const today = this.clock.today();
+    const invoice = await this.invoices.createDraft(tx, {
+      departmentId: 'events',
+      customer: { name: rec.title, email: d.email, phone: d.phone },
+      // Ticket prices include VAT; invoice lines are before VAT.
+      lines: [{ description: `${d.qty} × ${type.name} – ${ev.name}`, quantity: 1, unitPrice: splitVat(rec.amount).net, vat: 'standard' }],
+      issueDate: today,
+      dueDate: kigaliDate(ev.startsAt) > today ? kigaliDate(ev.startsAt) : today,
+    } as Parameters<InvoicesService['createDraft']>[1]);
+    return this.set(tx, rec, { amount: invoice.totals.total, data: { ...rec.data, invoiceRef: invoice.ref } });
+  }
+
+  /** Once finance has the money: one paid sale, one ticket per seat, named from the list. */
+  private async issueBooking(user: SessionUser, tx: Tx, rec: Rec, ev: EventRow, csv: string) {
+    const d = rec.data as { ticketTypeId: string; qty: number; email?: string; phone?: string; invoiceRef: string };
+    const [invoice] = await tx.select({ status: invoices.status }).from(invoices).where(eq(invoices.ref, d.invoiceRef));
+    if (invoice?.status !== 'paid') throw new AppError('conflict', `Invoice ${d.invoiceRef} is not paid yet.`);
+    const names = parseNames(csv);
+    // Release first: the sale below takes exactly what was held.
+    await reserve(tx, rec.id, ev.id, d.ticketTypeId, 0);
+    const sales = await tx
+      .insert(ticketSales)
+      .values({
+        ...who(),
+        ref: await this.numbering.next(tx, ev.companyId, 'ticket'),
+        eventId: ev.id,
+        ticketTypeId: d.ticketTypeId,
+        qty: d.qty,
+        total: rec.amount,
+        method: 'bank',
+        channel: 'corporate',
+        reference: d.invoiceRef,
+        note: `Booking: ${rec.title}`,
+        buyerName: rec.title,
+        buyerPhone: d.phone,
+        buyerEmail: d.email,
+        partyId: rec.partyId,
+        soldAt: this.clock.now(),
+        sellerId: user.userId,
+        status: 'paid',
+      })
+      .returning();
+    const sale = sales[0]!;
+    await tx.update(ticketSales).set({ orderRef: sale.ref }).where(eq(ticketSales.id, sale.id));
+    const issued = await this.box.issue(tx, ev, sale);
+    if (names.length > issued.length) throw new AppError('invalid', `The list has ${names.length} names for ${issued.length} tickets.`);
+    const link = (code: string) => this.link(`/tickets/t/${code}`);
+    for (const [i, ticket] of issued.entries()) {
+      const person = names[i];
+      const phone = person?.phone && (normalizeRwPhone(person.phone) ?? undefined);
+      const partyId = phone ? await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: person.name, phone, role: 'buyer' }) : null;
+      await tx.update(tickets).set({ holder: person?.name ?? `${rec.title} #${i + 1}`, phone, partyId }).where(eq(tickets.id, ticket.id));
+      if (phone || person?.email)
+        await this.comms.send('ticket.issued', { phone: phone || undefined, email: person?.email }, { event: ev.name, ref: sale.ref, link: link(ticket.code) }, { type: 'event', id: ev.id }, { channels: ['sms', 'email', 'whatsapp'] });
+    }
+    // The booker always gets the lot, to hand out what has no contact.
+    if (d.email || d.phone) await this.box.sendTickets(tx, ev, sale.ref, issued.map((t) => t.code), { sms: !!d.phone, email: !!d.email });
+    return this.set(tx, rec, { data: { ...rec.data, orderRef: sale.ref } });
+  }
+
+  /* ---------------------------------------------------------------- the account home */
+
+  private urgent(partyId: string): Promise<UrgentItem[]> {
+    return this.tx.withTx(async (tx) => {
+      const out: UrgentItem[] = [];
+      const now = this.clock.now();
+      const soon = await tx
+        .selectDistinct({ name: events.name, startsAt: events.startsAt })
+        .from(tickets)
+        .innerJoin(ticketSales, eq(ticketSales.id, tickets.saleId))
+        .innerJoin(events, eq(events.id, tickets.eventId))
+        .where(and(eq(tickets.status, 'valid'), eq(ticketSales.status, 'paid'), or(eq(tickets.partyId, partyId), and(isNull(tickets.partyId), eq(ticketSales.partyId, partyId))), gte(events.endsAt, now), lt(events.startsAt, new Date(now.getTime() + 2 * 86_400_000))))
+        .limit(3);
+      for (const e of soon) out.push({ title: `Coming up: ${e.name}`, detail: `${kigaliDate(e.startsAt)} – your tickets are ready`, href: '/account/buyer/tickets', priority: 0 });
+      const records = await tx.select().from(eventRecords).where(and(eq(eventRecords.partyId, partyId), inArray(eventRecords.kind, ['artist', 'partner', 'settlement', 'agent']), ne(eventRecords.status, 'archived')));
+      for (const r of records) {
+        if ((r.kind === 'artist' || r.kind === 'partner') && r.status === 'offered') out.push({ title: `Offer to sign: ${r.title}`, href: '/account/partner/contracts', priority: 1 });
+        if (r.kind === 'settlement' && r.status === 'awaiting-approval') out.push({ title: `Approve your settlement: ${r.title}`, href: '/account/partner/settlements', priority: 1 });
+        if (r.kind === 'agent' && r.status === 'active') out.push({ title: 'Your ticket allocations', detail: `Float ${BigInt(r.data.float as string).toLocaleString('en-US')} RWF`, href: '/account/agent/allocations', priority: 2 });
+      }
+      return out;
+    });
   }
 
   /* ---------------------------------------------------------------- box-office cash-up */

@@ -50,3 +50,14 @@ export function breakEven(costs: bigint, otherIncome: bigint, revenue: bigint, s
   if (gap <= 0n) return 0;
   return price > 0n ? Number((gap + price - 1n) / price) : null;
 }
+
+export type Named = { name: string; phone?: string; email?: string };
+
+/** A pasted or uploaded CSV of `name, phone, email`; a "name" header line is skipped. */
+export function parseNames(csv: string): Named[] {
+  return csv
+    .split(/\r?\n/)
+    .map((line) => [...line.matchAll(/("(?:[^"]|"")*"|[^,;]*)(?:[,;]|$)/g)].map((m) => m[1]!.trim().replace(/^"(.*)"$/, '$1').replaceAll('""', '"').trim()))
+    .filter(([name], i) => name && !(i === 0 && /^(full ?)?name$/i.test(name)))
+    .map(([name, phone, email]) => ({ name: name!.slice(0, 120), phone: phone || undefined, email: email?.includes('@') ? email : undefined }));
+}

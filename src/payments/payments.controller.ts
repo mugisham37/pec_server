@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { leases, payouts } from '../database/schema/real-estate.js';
@@ -11,7 +11,9 @@ import * as re from '../real-estate/real-estate.schemas.js';
 import { AccountRoute, Can, CurrentUser } from '../shared/auth/decorators.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { AppError } from '../shared/errors.js';
+import { Returns } from '../shared/openapi-response.js';
 import { Idempotent } from '../shared/idempotency/index.js';
+import { PaymentMethodsService } from './methods.service.js';
 import * as s from './payments.schemas.js';
 import { PaymentsService } from './payments.service.js';
 import type { Intent } from './purpose.js';
@@ -76,7 +78,25 @@ export class PaymentIntentsController {
 /** "Pay now" on an approved payout or request. */
 @Controller()
 export class PayNowController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly methods: PaymentMethodsService,
+    private readonly tx: TxService,
+  ) {}
+
+  @Get('payouts/:ref/pay-methods')
+  @Returns(s.payeeMethodList)
+  @Can('transactions', 'create')
+  async payoutMethods(@Param('ref', { schema: re.ref }) ref: string) {
+    return this.methods.forPayee(await this.tx.withTx(async (tx) => this.payments.payeeOf(tx, 'payout', await this.idOf(payouts, ref)(tx))));
+  }
+
+  @Get('requisitions/:ref/pay-methods')
+  @Returns(s.payeeMethodList)
+  @Can('transactions', 'create')
+  async requisitionMethods(@Param('ref', { schema: re.ref }) ref: string) {
+    return this.methods.forPayee(await this.tx.withTx(async (tx) => this.payments.payeeOf(tx, 'requisition', await this.idOf(requisitions, ref)(tx))));
+  }
 
   private idOf(table: typeof payouts | typeof requisitions, ref: string) {
     return async (tx: Tx) => {
@@ -98,6 +118,57 @@ export class PayNowController {
   @Idempotent()
   requisition(@CurrentUser() me: SessionUser, @Param('ref', { schema: re.ref }) ref: string, @Body({ schema: s.payNowSchema }) body: z.output<typeof s.payNowSchema>) {
     return this.payments.payNow(me, 'requisition', ref, body, this.idOf(requisitions, ref));
+  }
+}
+
+/** Staff: the saved MoMo numbers and bank accounts of a person. */
+@Controller('parties/:partyId/payment-methods')
+export class PartyMethodsController {
+  constructor(private readonly methods: PaymentMethodsService) {}
+
+  @Get()
+  @Returns(s.methodList)
+  @Can('parties', 'view')
+  list(@Param('partyId', { schema: s.id }) partyId: string) {
+    return this.methods.list(partyId);
+  }
+
+  @Post()
+  @Can('parties', 'edit')
+  add(@Param('partyId', { schema: s.id }) partyId: string, @Body({ schema: s.methodBody }) body: z.output<typeof s.methodBody>) {
+    return this.methods.add(partyId, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @Can('parties', 'edit')
+  remove(@Param('partyId', { schema: s.id }) partyId: string, @Param('id', { schema: s.id }) id: string) {
+    return this.methods.remove(partyId, id);
+  }
+}
+
+@Controller('api/account/v1/payment-methods')
+export class AccountMethodsController {
+  constructor(private readonly methods: PaymentMethodsService) {}
+
+  @Get()
+  @Returns(s.methodList)
+  @AccountRoute()
+  list() {
+    return this.methods.list(AccountContext.require().partyId);
+  }
+
+  @Post()
+  @AccountRoute()
+  add(@Body({ schema: s.methodBody }) body: z.output<typeof s.methodBody>) {
+    return this.methods.add(AccountContext.require().partyId, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @AccountRoute()
+  remove(@Param('id', { schema: s.id }) id: string) {
+    return this.methods.remove(AccountContext.require().partyId, id);
   }
 }
 

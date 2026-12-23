@@ -10,6 +10,7 @@ import { AppError } from '../../shared/errors.js';
 import { StorageService } from '../../shared/storage/storage.service.js';
 import { allow, found, tenant } from '../access.js';
 import { parse, type Section } from './kit.js';
+import { paged } from './page.js';
 import { matrix } from './rules.js';
 import { RetailSupport } from './support.js';
 
@@ -65,21 +66,17 @@ export class CatalogueService {
 
   /** Catalogue details of every product; `details` edits them. */
   readonly details: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) => {
-        const rows = await tx.select().from(products).orderBy(asc(products.name)).limit(500);
-        const cats = new Map((await tx.select().from(shopCategories)).map((c) => [c.id, c.name]));
-        return rows.map((p) => ({
-          id: p.sku,
-          sku: p.sku,
-          name: p.name,
-          brand: p.brand,
-          category: p.categoryId ? cats.get(p.categoryId) : p.category,
-          images: p.images.length,
-          channels: p.channels.join(', '),
-          status: p.status,
-        }));
-      }),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select p.sku as id, p.sku, p.name, p.brand, coalesce(c.name, p.category::text) as category, jsonb_array_length(p.images) as images,
+                (select string_agg(x, ', ') from jsonb_array_elements_text(p.channels) x) as channels, p.status
+              from ecommerce.products p left join commerce.shop_categories c on c.id = p.category_id where p.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['name', 'sku', 'status'], fallback: 'name', search: ['name', 'sku', 'brand', 'category'], status: true },
+        ),
+      ),
     verbs: {
       /** Only the fields sent are changed. */
       details: (user, sku, body) => this.saveDetails(user, sku, body),
@@ -177,10 +174,17 @@ export class CatalogueService {
   }
 
   readonly reviews: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select({ r: reviews, product: products.name }).from(reviews).innerJoin(products, eq(products.id, reviews.productId)).orderBy(desc(reviews.createdAt)).limit(200);
-        return rows.map(({ r, product }) => ({ ...r, product, actions: r.status === 'pending' ? ['approve', 'reject'] : r.status === 'approved' ? ['reject'] : ['approve'] }));
+        const page = await paged(
+          tx,
+          sql`select r.id, p.name as product, r.name, r.rating, r.body, r.status, r.created_at as "createdAt"
+              from commerce.reviews r join ecommerce.products p on p.id = r.product_id where r.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'rating', 'product'], fallback: '-createdAt', search: ['product', 'name', 'body'], status: true },
+        );
+        for (const r of page.items) r.actions = r.status === 'pending' ? ['approve', 'reject'] : r.status === 'approved' ? ['reject'] : ['approve'];
+        return page;
       }),
     verbs: {
       approve: (user, id) => this.moderate(user, id, 'approved'),

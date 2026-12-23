@@ -96,7 +96,9 @@ export const orderSchema = z.object({
   buyerPhone: z.string().trim().max(30).optional(),
   buyerEmail: z.email().max(254).optional(),
   method: PaymentMethod,
-  channel: z.enum(['box-office', 'corporate', 'momo-link']).default('box-office'),
+  /** Promotion code and presale access code, as online. */
+  code: z.string().trim().max(40).optional(),
+  accessCode: z.string().trim().max(40).optional(),
   reference: z.string().trim().max(60).optional(),
   accountId: uuid.optional(),
   sms: z.boolean().optional(),

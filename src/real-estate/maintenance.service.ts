@@ -5,6 +5,8 @@ import { TxService } from '../database/tx.service.js';
 import { budgetLines, budgets } from '../database/schema/finance.js';
 import { users } from '../database/schema/identity.js';
 import { requisitions } from '../database/schema/operations.js';
+import { rentalRecords } from '../database/schema/rentals.js';
+import { StorageService } from '../shared/storage/storage.service.js';
 import { landlords, maintenanceTickets, properties, units } from '../database/schema/real-estate.js';
 import { addDays, at, kigaliDate } from '../domain/dates.js';
 import { LEDGER } from '../finance/ledger/accounts.js';
@@ -31,6 +33,13 @@ const fmt = (n: bigint) => n.toLocaleString('en-US');
 type Ticket = typeof maintenanceTickets.$inferSelect;
 type Undo = { at: string; byId: string; previous: Pick<Ticket, 'status' | 'assigneeId' | 'priority' | 'category' | 'vendor' | 'description' | 'dueAt'> & { estCost: string | null } };
 
+/**
+ * Over the internal limit PEC's own money needs a requisition. A landlord's repair inside what was already allowed
+ * (under the management-agreement limit, or approved by the landlord) does not need a second approval.
+ */
+export const needsRequisition = (cost: bigint, chargeTo: 'landlord' | 'tenant' | 'pec', ownerAllowed: bigint | null | undefined) =>
+  cost > v.MAINTENANCE_LIMIT && !(chargeTo === 'landlord' && ownerAllowed != null && cost <= ownerAllowed);
+
 /** What an assign / board move can change, to put it back. */
 const undoOf = (t: Ticket, byId: string, at: Date): Undo => ({
   at: at.toISOString(),
@@ -49,7 +58,30 @@ export class MaintenanceService {
     private readonly numbering: NumberingService,
     private readonly billsService: BillsService,
     private readonly requisitionsService: RequisitionsService,
+    private readonly storage: StorageService,
   ) {}
+
+  /** Photos taken on site, added to the ticket's. */
+  async addPhotos(user: SessionUser, ref: string, uploadKeys: string[]) {
+    assertRe(user, 'edit');
+    const uploads = await Promise.all(uploadKeys.map((k) => this.storage.verifyUpload(k)));
+    if (uploads.some((u) => !u.mime.startsWith('image/'))) throw new AppError('invalid', 'Photos must be images.');
+    return this.tx.withTx(async (tx) => {
+      const t = await this.lock(tx, ref);
+      const photos = [...new Set([...(t.photos ?? []), ...uploadKeys])].slice(-30);
+      await tx.update(maintenanceTickets).set({ photos, version: bump(maintenanceTickets.version) }).where(eq(maintenanceTickets.id, t.id));
+      await this.audit.record({ action: 'update', entity: 'maintenance', entityId: t.id, entityRef: t.ref, summary: `Added photos to ${t.ref}` });
+      return { count: photos.length };
+    });
+  }
+
+  photos(ref: string) {
+    return this.tx.withTx(async (tx) => {
+      const [t] = await tx.select({ photos: maintenanceTickets.photos }).from(maintenanceTickets).where(byKey(maintenanceTickets, ref));
+      if (!t) throw new AppError('not-found', 'Ticket not found.');
+      return Promise.all((t.photos ?? []).map(async (key, i) => ({ name: `Photo ${i + 1}`, url: await this.storage.presignDownload(key) })));
+    });
+  }
 
   private async views(tx: Tx, book: Book, tickets: TicketRow[]) {
     const userIds = [...new Set(tickets.flatMap((t) => t.assigneeId ?? []))];
@@ -88,28 +120,34 @@ export class MaintenanceService {
       );
       const needle = query.q ? like(query.q) : undefined;
       const where = and(
-        query.status ? eq(t.status, query.status) : undefined,
-        query.priority ? eq(t.priority, query.priority) : undefined,
-        query.category ? eq(t.category, query.category) : undefined,
+        query.status ? inArray(t.status, query.status) : undefined,
+        query.priority ? inArray(t.priority, query.priority) : undefined,
+        query.category ? inArray(t.category, query.category) : undefined,
+        query.property ? inArray(t.propertyId, tx.select({ id: properties.id }).from(properties).where(inArray(properties.slug, query.property))) : undefined,
+        query.resolvedSince ? or(notInArray(t.status, ['done', 'cancelled']), gte(t.resolvedAt, new Date(at(query.resolvedSince, '00:00')))) : undefined,
         query.propertyId ? eq(t.propertyId, query.propertyId) : undefined,
         query.assigneeId ? eq(t.assigneeId, query.assigneeId) : undefined,
-        needle ? or(ilike(t.ref, needle), ilike(t.title, needle), ilike(t.vendor, needle)) : undefined,
+        needle ? or(ilike(t.ref, needle), ilike(t.title, needle), ilike(t.vendor, needle), sql`exists (select 1 from real_estate.properties p where p.id = ${t.propertyId} and p.name ilike ${needle})`) : undefined,
       );
       const found = await tx.select({ id: t.id, propertyId: t.propertyId, key: k.key }).from(t).where(and(where, k.after)).orderBy(...k.orderBy).limit(query.limit + 1);
-      const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(t).where(where);
       const page = k.page(found, query.limit);
       const book = await this.books.load(tx, { propertyIds: [...new Set(page.items.map((r) => r.propertyId))] });
       const items = page.items.map((r) => book.tickets.find((m) => m.id === r.id)!);
+      // Counts, KPIs and the people to assign come with the first page only.
+      if (query.cursor) return { nextCursor: page.nextCursor, items: await this.views(tx, book, items) };
+      const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(t).where(where);
       // The KPIs look back 180 days at most: older closed tickets are never read.
       const recent = await tx.select().from(t).where(or(notInArray(t.status, ['done', 'cancelled']), gte(t.resolvedAt, new Date(at(addDays(asOf, -181), '00:00')))));
       const kpiRows = recent.map((r) => ({ ...r, resolvedOn: r.resolvedAt ? kigaliDate(r.resolvedAt) : null }));
+      const openRows = recent.filter((r) => r.status !== 'done' && r.status !== 'cancelled');
       const [budget] = await tx
         .select({ total: sql<string>`coalesce(sum(${budgetLines.amount}), 0)` })
         .from(budgetLines)
         .innerJoin(budgets, eq(budgets.id, budgetLines.budgetId))
         .where(and(eq(budgets.departmentId, DEPT), eq(budgets.fiscalYear, Number(asOf.slice(0, 4))), eq(budgetLines.ledgerCode, LEDGER.repairs)));
       const people = await tx.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.status, 'active'), or(eq(users.departmentId, DEPT), eq(users.role, 'ceo'))));
-      return { nextCursor: page.nextCursor, total, items: await this.views(tx, book, items), kpis: v.maintenanceKpis(kpiRows, BigInt(budget!.total), asOf), people };
+      const kpis = { ...v.maintenanceKpis(kpiRows, BigInt(budget!.total), asOf), unassigned: openRows.filter((r) => r.status === 'open').length, properties: new Set(openRows.map((r) => r.propertyId)).size };
+      return { nextCursor: page.nextCursor, total, items: await this.views(tx, book, items), kpis, people };
     });
   }
 
@@ -277,7 +315,9 @@ export class MaintenanceService {
     assertRe(user, 'edit');
     return this.tx.withTx(async (tx) => {
       const t = await this.openTicket(tx, ref);
-      if (input.cost > v.MAINTENANCE_LIMIT) {
+      // A work order exists only once the owner's agreement limit, or the owner, has allowed its amount.
+      const [order] = await tx.select({ amount: rentalRecords.amount }).from(rentalRecords).where(and(eq(rentalRecords.kind, 'work-orders'), eq(rentalRecords.parentId, t.id)));
+      if (needsRequisition(input.cost, input.chargeTo, order?.amount)) {
         const [req] = t.requisitionId ? await tx.select({ status: requisitions.status }).from(requisitions).where(eq(requisitions.id, t.requisitionId)) : [];
         if (!req || !APPROVED.includes(req.status)) throw new AppError('forbidden', `Cost is over the ${fmt(v.MAINTENANCE_LIMIT)} RWF limit. Get the requisition approved first.`);
       }

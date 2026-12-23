@@ -13,7 +13,7 @@ export class FeatureInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {
     const req = context.switchToHttp().getRequest();
     const hit = featureOfPath(req.url ?? '');
-    if (!hit) return next.handle();
+    if (!hit || hit.surface === 'staff') return next.handle();
     const check = async () => {
       const slug = req.headers['x-company'];
       const companyId = hit.surface === 'account' ? req.party?.companyId : await this.features.publicCompany(typeof slug === 'string' ? slug : undefined);

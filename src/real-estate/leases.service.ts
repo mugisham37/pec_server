@@ -40,6 +40,13 @@ export function leaseTermsError(start: string, today: string): string | undefine
   return start < addDays(today, -90) ? "Start date can't be more than 90 days in the past." : undefined;
 }
 
+/** Extras, escalation, currency and the rest follow a renewal; the signed document and escalation history do not. */
+function carried(terms: unknown) {
+  if (!terms) return undefined;
+  const { documentId: _, escalatedOn: _e, ...rest } = terms as Record<string, unknown>;
+  return rest as s.In<typeof s.createLeaseSchema>['terms'];
+}
+
 @Injectable()
 export class LeasesService {
   constructor(
@@ -191,6 +198,8 @@ export class LeasesService {
         const r = page.items[i]!;
         return { ...p, deposit: BigInt(r.deposit), status: r.status, owed: BigInt(r.owed), overdue: BigInt(r.overdue), daysLate: Number(r.days_late) };
       });
+      // Counts and the summary come with the first page only.
+      if (query.cursor) return { items, nextCursor: page.nextCursor };
       const counted = sql.join(Object.entries(tabs).map(([name, f]) => sql`count(*) filter (where ${f}) as ${sql.identifier(name)}`), sql`, `);
       const [counts] = await rows<Record<string, string>>(tx, sql`${cte} select ${counted} from standing where ${base}`);
       const [sum] = await rows<Record<string, string>>(
@@ -289,9 +298,10 @@ export class LeasesService {
         tx,
         sql`${cte} select id, ${k.key} as key, owed from standing where ${where}${k.after ? sql` and ${k.after}` : sql``} order by ${sql.join(k.orderBy, sql`, `)} limit ${query.limit + 1}`,
       );
-      const [{ total } = { total: '0' }] = await rows<{ total: string }>(tx, sql`${cte} select count(*) as total from standing where ${where}`);
       const page = k.page(found, query.limit);
       const items = (await this.parties(tx, page.items.map((r) => r.id))).map((p, i) => ({ ...p, owed: BigInt(page.items[i]!.owed) }));
+      if (query.cursor) return { items, nextCursor: page.nextCursor };
+      const [{ total } = { total: '0' }] = await rows<{ total: string }>(tx, sql`${cte} select count(*) as total from standing where ${where}`);
       return { items, nextCursor: page.nextCursor, total: Number(total) };
     });
   }
@@ -412,6 +422,7 @@ export class LeasesService {
         serviceCharge: old.serviceCharge ?? undefined,
         lateFee: (old.lateFee as { bps: number; afterDays: number } | null) ?? undefined,
         renewalOfId: old.id,
+        terms: carried(old.terms),
       });
       await this.audit.record({ action: 'update', entity: 'lease', entityId: old.id, entityRef: old.ref, summary: `Renewed ${old.ref} as ${lease.ref} until ${lease.end}` });
       return lease;
@@ -652,6 +663,7 @@ export class LeasesService {
         const r = grouped.find((x) => x.ref === row.ref && x.leaseId === row.lease_id)!;
         return { ...r, tenant: tenantList.find((t) => t.id === r.tenantId)!, property: book.properties.find((p) => p.id === r.propertyId)! };
       });
+      if (query.cursor) return { items, nextCursor: page.nextCursor };
       const month = query.month ?? periodOf(asOf);
       const [totals] = await rows<{ total: string; count: string }>(tx, sql`${cte} select coalesce(sum(amount), 0) as total, count(*) as count from receipts where ${where}`);
       const [monthly] = await rows<{ count: string; amount: string; all_count: string }>(
@@ -708,6 +720,7 @@ export class LeasesService {
       };
     });
     if (!page) return { items, nextCursor: shown.nextCursor, total: items.length };
+    if (page.cursor) return { items, nextCursor: shown.nextCursor };
     const [sum] = await rows<{ total: string; amount: string }>(tx, sql`${cte} select count(*) as total, coalesce(sum(overdue), 0) as amount from standing where ${where}`);
     // Bucket chips count the property/search selection, not the picked bucket.
     const [chips] = await rows<Record<string, string>>(

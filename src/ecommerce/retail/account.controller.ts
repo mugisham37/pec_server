@@ -1,4 +1,7 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import * as cs from '../../checkout/checkout.schemas.js';
+import { CheckoutService } from '../../checkout/checkout.service.js';
+import { AccountContext } from '../../parties/account/account.context.js';
 import { z } from 'zod';
 import { AccountRoute } from '../../shared/auth/decorators.js';
 import { AppError } from '../../shared/errors.js';
@@ -49,3 +52,31 @@ export class RetailAccountController {
     return (await verbs[verb]!(id, body)) ?? { ok: true };
   }
 }
+
+/** Checkout for a signed-in buyer: the only place loyalty points can be spent online. */
+@AccountRoute()
+@Controller('api/account/v1/checkout')
+export class AccountCheckoutController {
+  constructor(
+    private readonly checkout: CheckoutService,
+    private readonly account: AccountRetailService,
+  ) {}
+
+  @Get('balance')
+  balance() {
+    return this.account.balance();
+  }
+
+  @Post('price')
+  price(@Body({ schema: cs.cartBody }) body: z.output<typeof cs.cartBody>) {
+    return this.checkout.price(web(body), { partyId: AccountContext.require().partyId });
+  }
+
+  @Post('orders')
+  @Idempotent()
+  order(@Body({ schema: cs.orderBody }) body: z.output<typeof cs.orderBody>) {
+    return this.checkout.createOrder(web(body), { partyId: AccountContext.require().partyId });
+  }
+}
+
+const web = <T extends { channel: string; partyId?: string }>(cart: T) => ({ ...cart, channel: 'web' as const, partyId: undefined });

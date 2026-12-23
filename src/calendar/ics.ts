@@ -1,4 +1,4 @@
-export type CalendarItem = { id: string; type: 'event' | 'work' | 'shift' | 'leave' | 'viewing'; title: string; start: Date; end?: Date; /** Date only, no time of day. */ allDay?: boolean; href: string };
+export type CalendarItem = { id: string; type: 'event' | 'work' | 'shift' | 'leave' | 'viewing' | 'move-in' | 'move-out' | 'delivery'; title: string; start: Date; end?: Date; /** Date only, no time of day. */ allDay?: boolean; href: string };
 
 const text = (s: string) => s.replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
 const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');

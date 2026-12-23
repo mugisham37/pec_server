@@ -1,14 +1,13 @@
 /** Listings, leads, viewings and applications (plan §6.1, flows 1 and 2). */
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { aliasedTable, and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { CommsService } from '../../comms/comms.service.js';
 import type { Env } from '../../config/env.js';
 import type { Tx } from '../../database/database.module.js';
 import { users } from '../../database/schema/identity.js';
 import { properties, tenants, units } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { TxService } from '../../database/tx.service.js';
 import { addDays } from '../../domain/dates.js';
 import { linkParty } from '../../parties/link.js';
@@ -17,10 +16,11 @@ import { AuditService } from '../../shared/audit/audit.service.js';
 import { encrypt } from '../../shared/auth/secrets.js';
 import { Clock } from '../../shared/clock.js';
 import { AppError } from '../../shared/errors.js';
+import { listings, rentalRecords } from '../../database/schema/rentals.js';
 import { offsetOf, toPage } from '../../shared/pagination.js';
 import { StorageService } from '../../shared/storage/storage.service.js';
 import { LeasesService } from '../leases.service.js';
-import { add, big, find, must, patch, rwf, systemActor, type Rec } from './records.js';
+import { add, big, columns, find, must, patch, rwf, systemActor, type Rec, R } from './records.js';
 import { day, one, phone, req, str, unitOf } from './shared.js';
 import type { Register } from './types.js';
 
@@ -55,10 +55,41 @@ export const applicationBody = z.object({
   referencePhone: phone,
   documentsNote: str.optional(),
   consent: z.union([z.literal(true), z.literal('yes')]),
+  /** Uploaded through `units/:id/uploads` first. */
+  documents: z.array(z.object({ uploadKey: req, name: req.max(120) })).max(5).default([]),
 });
 export const landlordLeadBody = z.object({ ...person, district: req.max(60), propertyType: req.max(40), message: str.optional() });
 
-const SLOT_HOURS = [10, 14, 16];
+const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const SLOT_HOURS = ['10:00', '14:00', '16:00'];
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time, like 09:30.');
+/** One weekly window (`weekday`) or one dated exception (`date`); `off` blocks the whole day. */
+export const availabilityShape = z
+  .object({ assigneeId: z.uuid(), weekday: z.coerce.number().int().min(0).max(6).optional(), date: day.optional(), from: hhmm.default('09:00'), to: hhmm.default('17:00'), off: z.coerce.boolean().default(false) })
+  .refine((a) => (a.weekday === undefined) !== (a.date === undefined), { message: 'Give a weekday or a date, not both.', path: ['date'] })
+  .refine((a) => a.off || a.to > a.from, { message: 'The end must be after the start.', path: ['to'] });
+export type Availability = { assigneeId: string; weekday?: number; date?: string; from: string; to: string; off?: boolean };
+
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/**
+ * One agent's hourly viewing starts on a date: dated exceptions replace the weekly hours; an agent who never
+ * set weekly hours offers 10:00, 14:00 and 16:00, Monday to Saturday.
+ */
+export function agentStarts(rules: Availability[], date: string): string[] {
+  const exceptions = rules.filter((r) => r.date === date);
+  if (exceptions.some((r) => r.off)) return [];
+  const weekly = rules.filter((r) => r.weekday !== undefined);
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const windows = exceptions.length ? exceptions : weekly.filter((r) => r.weekday === weekday && !r.off);
+  if (!windows.length) return !weekly.length && !exceptions.length && weekday !== 0 ? SLOT_HOURS : [];
+  const starts = windows.flatMap((w) => {
+    const out: string[] = [];
+    for (let m = minutes(w.from); m + 60 <= minutes(w.to); m += 60) out.push(clock(m));
+    return out;
+  });
+  return [...new Set(starts)].sort();
+}
 const listingShape = z.object({
   kind: z.enum(['rent', 'sale']).default('rent'),
   unitId: z.uuid().optional(),
@@ -139,6 +170,13 @@ export class MarketService {
           lose: { schema: z.object({ reason: req }), to: 'lost', run: async ({ body }) => ({ data: { lostReason: body.reason } }) },
         },
       },
+      availability: {
+        prefix: 'AV',
+        status: 'active',
+        schema: availabilityShape,
+        create: async ({ body }) => ({ assigneeId: body.assigneeId, key: `${body.assigneeId}|${body.date ?? body.weekday}|${body.from}` }),
+        actions: { remove: { from: ['active'], to: 'removed', run: async () => ({ key: null }) } },
+      },
       viewings: {
         prefix: 'VW',
         status: 'booked',
@@ -153,7 +191,7 @@ export class MarketService {
       applications: {
         prefix: 'APP',
         status: 'submitted',
-        schema: applicationBody.extend({ unitId: z.uuid() }),
+        schema: applicationBody.omit({ documents: true }).extend({ unitId: z.uuid() }),
         create: async ({ tx, body }) => this.prepareApplication(tx, body.unitId, body),
         actions: {
           screen: {
@@ -204,7 +242,7 @@ export class MarketService {
     let paymentId: string | undefined;
     if (BigInt(holdingDeposit) > 0n) {
       // The handler reads the amount back from the record, so it must be on it first.
-      await tx.update(R).set({ amount: BigInt(holdingDeposit) }).where(eq(R.id, rec.id));
+      await tx.update(rentalRecords).set({ amount: BigInt(holdingDeposit) }).where(eq(rentalRecords.id, rec.id));
       const intent = await this.payments.createIntent(systemActor(), { purpose: 'deposit', subject: { type: 'application', id: rec.id }, method: 'momo', phone: (rec.data.phone as string).replaceAll(' ', '') });
       paymentId = intent.id;
     }
@@ -221,24 +259,46 @@ export class MarketService {
     return { unitId, propertyId: property.id, assigneeId: agentId, at, key: `${agentId}|${at.toISOString()}` };
   }
 
-  /** shortcut: every real-estate staff member offers 10:00, 14:00 and 16:00 on the next 7 working days; add per-agent calendars when they differ. */
+  /** The next 7 days on which anyone is free; each time is offered once, with the first free agent. */
   slots(unitId: string) {
     return this.tx.withTx(async (tx) => {
       await unitOf(tx, unitId);
-      const agents = await tx.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.departmentId, 'real-estate'), eq(users.status, 'active'))).limit(5);
+      const agents = await tx.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.departmentId, 'real-estate'), eq(users.status, 'active'))).orderBy(users.id);
+      const rules = (await find(tx, 'availability', eq(R.status, 'active'))).map((r) => r.data as Availability);
       const taken = new Set((await find(tx, 'viewings', eq(R.status, 'booked'), gte(R.at, this.clock.now()))).map((v) => v.key));
       const out: { id: string; startsAt: string; agent: string }[] = [];
-      for (let i = 1, days = 0; days < 7; i++) {
+      for (let i = 1, days = 0; days < 7 && i <= 28; i++) {
         const date = addDays(this.clock.today(), i);
-        if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) continue;
-        days++;
-        for (const h of SLOT_HOURS) {
-          const startsAt = new Date(`${date}T${h}:00:00+02:00`).toISOString();
-          const agent = agents.find((a) => !taken.has(`${a.id}|${startsAt}`));
-          if (agent) out.push({ id: `${agent.id}|${startsAt}`, startsAt, agent: agent.name.split(' ')[0]! });
+        const free = new Map<string, (typeof agents)[number]>();
+        for (const agent of agents) {
+          for (const time of agentStarts(rules.filter((r) => r.assigneeId === agent.id), date)) {
+            const startsAt = new Date(`${date}T${time}:00+02:00`).toISOString();
+            if (!free.has(startsAt) && !taken.has(`${agent.id}|${startsAt}`)) free.set(startsAt, agent);
+          }
         }
+        if (free.size) days++;
+        for (const [startsAt, agent] of [...free].sort(([x], [y]) => x.localeCompare(y))) out.push({ id: `${agent.id}|${startsAt}`, startsAt, agent: agent.name.split(' ')[0]! });
       }
       return out;
+    });
+  }
+
+  private when(at: Date) {
+    return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kigali' }).format(at);
+  }
+
+  /** Once per booking, for viewings in the next 36 hours (the job runs daily). */
+  reminders() {
+    const now = this.clock.now();
+    return this.tx.withTx(async (tx) => {
+      const due = await find(tx, 'viewings', eq(R.status, 'booked'), gte(R.at, now), lte(R.at, new Date(now.getTime() + 36 * 3_600_000)), sql`${R.data}->>'remindedAt' is null`);
+      for (const v of due) {
+        const { unit, property } = await unitOf(tx, v.unitId!);
+        const who = v.partyId ? { partyId: v.partyId } : { phone: v.data.phone as string, email: v.data.email as string | undefined };
+        await this.comms.send('viewing.reminder', who, { name: v.data.name as string, unit: `${property.name} ${unit.label}`, when: this.when(v.at!) }, { type: 'viewing', id: v.id });
+        await patch(tx, v, { data: { remindedAt: now.toISOString() } });
+      }
+      return due.length;
     });
   }
 
@@ -253,7 +313,7 @@ export class MarketService {
       await add(tx, 'leads', 'LD', { status: 'new', unitId, partyId, data: { ...who, source: 'website', interest: 'rent' } });
       const row = await add(tx, 'viewings', 'VW', { status: 'booked', ...columns, partyId, data: who });
       const { unit, property } = await unitOf(tx, unitId);
-      await this.comms.send('viewing.booked', { partyId }, { name: who.name, unit: `${property.name} ${unit.label}`, when: new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Kigali' }).format(row.at!) }, { type: 'viewing', id: row.id });
+      await this.comms.send('viewing.booked', { partyId }, { name: who.name, unit: `${property.name} ${unit.label}`, when: this.when(row.at!) }, { type: 'viewing', id: row.id });
       return { ref: row.ref };
     });
   }
@@ -269,9 +329,19 @@ export class MarketService {
     return { unitId, propertyId: property.id, partyId };
   }
 
-  apply(unitId: string, input: z.output<typeof applicationBody>) {
+  /** An applicant's ID, payslip or statement, before they submit. */
+  async upload(unitId: string, file: { mime: string; sizeBytes: number }) {
+    await this.publicUnit(unitId);
+    if (!DOCUMENT_TYPES.includes(file.mime) || file.sizeBytes > 5 * 1024 * 1024) throw new AppError('invalid', 'Add a PDF or a photo of at most 5 MB.');
+    return this.storage.presignUpload(file);
+  }
+
+  async apply(unitId: string, { documents, ...input }: z.output<typeof applicationBody>) {
+    // Talks to storage, so before the transaction.
+    const files = await Promise.all(documents.map(async (d) => ({ name: d.name, ...(await this.storage.verifyUpload(d.uploadKey)) })));
+    if (files.some((f) => !DOCUMENT_TYPES.includes(f.mime))) throw new AppError('invalid', 'Documents must be PDFs or photos.');
     return this.tx.withTx(async (tx) => {
-      const body: Record<string, unknown> = { ...input };
+      const body: Record<string, unknown> = { ...input, documents: files.map((f) => ({ key: f.storageKey, name: f.name })) };
       const columns = await this.prepareApplication(tx, unitId, body);
       const [open] = await find(tx, 'applications', eq(R.unitId, unitId), eq(R.partyId, columns.partyId), inArray(R.status, ['submitted', 'screening', 'approved', 'deposit-paid']));
       if (open) return { ref: open.ref };
@@ -325,7 +395,8 @@ export class MarketService {
   }
 
   private published(tx: Tx, ...where: Parameters<typeof and>) {
-    return tx.select({ listing: R, sizeSqm: units.sizeSqm }).from(R).leftJoin(units, eq(units.id, R.unitId)).where(and(eq(R.kind, 'listings'), eq(R.status, 'published'), ...where)).$dynamic();
+    const t = aliasedTable(listings as unknown as typeof rentalRecords, 'r');
+    return tx.select({ listing: columns('listings', t), sizeSqm: units.sizeSqm }).from(t).leftJoin(units, eq(units.id, t.unitId)).where(and(eq(t.status, 'published'), ...where)).$dynamic();
   }
 
   listings(f: z.output<typeof listingFilters>) {

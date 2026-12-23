@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../database/database.module.js';
-import { approvalSteps, companyProfile, documentTemplates, journalEntries, journalLines, ledgerAccounts, payrollLines, payrollRuns, staffRecords, taxReturns, users } from '../database/schema/index.js';
+import { approvalSteps, attendance, companyProfile, documentLinks, documents, documentTemplates, journalEntries, journalLines, ledgerAccounts, payrollLines, payrollRuns, staffRecords, taxReturns, users } from '../database/schema/index.js';
 import { TxService } from '../database/tx.service.js';
 import { latePenaltyEstimate, payrollLine, payrollTotals, type TaxRateVersion } from '../domain/payroll.js';
 import { daysBetween, periodEnd } from '../domain/dates.js';
@@ -10,6 +10,7 @@ import { CommsService } from '../comms/comms.service.js';
 import { LEDGER } from '../finance/ledger/accounts.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { PdfService } from '../shared/pdf/pdf.service.js';
 import { renderHtml } from '../templates/templates.rules.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
@@ -30,6 +31,8 @@ import { TaxesService } from './taxes.service.js';
 
 const DEPT_ORDER = ['real-estate', 'events', 'ecommerce', 'finance', 'admin'];
 
+const personName = sql<string>`coalesce(${users.name}, ${staffRecords.name}, '')`;
+
 /** S61: payroll lines, the month's PAYE + RSSB return, posting, filing and payment. */
 @Injectable()
 export class PayrollService {
@@ -45,6 +48,7 @@ export class PayrollService {
     private readonly payments: PaymentsService,
     private readonly comms: CommsService,
     private readonly config: ConfigService<Env, true>,
+    private readonly pdf: PdfService,
   ) {}
 
   lines(period: string) {
@@ -206,9 +210,10 @@ export class PayrollService {
   /** One payout intent per unpaid line, each in its own transaction so one failure doesn't stop the rest. */
   async paySalaries(user: SessionUser, period: string, input: z.output<typeof payrollPaySchema>) {
     const lines = await this.tx.withTx((tx) =>
-      tx.select({ id: payrollLines.id, net: payrollLines.net, paidAt: payrollLines.paidAt, name: users.name, phoneEnc: users.phoneEnc })
+      tx.select({ id: payrollLines.id, net: payrollLines.net, paidAt: payrollLines.paidAt, name: personName, phoneEnc: sql<string | null>`coalesce(${users.phoneEnc}, ${staffRecords.phoneEnc})` })
         .from(payrollLines)
-        .innerJoin(users, eq(users.id, payrollLines.userId))
+        .leftJoin(users, eq(users.id, payrollLines.userId))
+        .leftJoin(staffRecords, eq(staffRecords.id, payrollLines.staffId))
         .where(eq(payrollLines.period, period)),
     );
     const due = lines.filter((l) => l.net && !l.paidAt && (!input.lineIds || input.lineIds.includes(l.id)));
@@ -242,7 +247,7 @@ export class PayrollService {
     const [company] = await tx.select().from(companyProfile);
     const [template] = await tx.select().from(documentTemplates).where(and(eq(documentTemplates.name, 'Payslip'), eq(documentTemplates.active, true)));
     const data = { company: company?.name ?? '', period, ...row, rssbNumber: row.rssbNumber ?? '-' };
-    return { userId: row.userId, name: row.name, net: row.net, html: renderHtml(`Payslip ${period}`, template?.body ?? PAYSLIP_TEMPLATE, data) };
+    return { id: row.id, userId: row.userId, name: row.name, net: row.net, html: renderHtml(`Payslip ${period}`, template?.body ?? PAYSLIP_TEMPLATE, data) };
   }
 
   /** `onlyUser` limits it to that person's own slip. */
@@ -255,6 +260,38 @@ export class PayrollService {
     });
   }
 
+  /** The payslip as a PDF document: made on first ask, then downloaded. `pending` until the worker has printed it. */
+  async payslipPdf(period: string, lineId: string, onlyUser?: string) {
+    const existing = () =>
+      this.tx.withTx(async (tx) => {
+        const [doc] = await tx
+          .select({ id: documents.id, mime: documents.mime, storageKey: documents.storageKey, name: documents.name })
+          .from(documentLinks)
+          .innerJoin(documents, eq(documents.id, documentLinks.documentId))
+          .where(and(eq(documentLinks.entityType, 'payroll-line'), eq(documentLinks.entityId, lineId)));
+        return doc;
+      });
+    // Also the access check.
+    const slip = await this.tx.withTx(async (tx) => {
+      const run = await this.runOf(tx, period);
+      const s = await this.slip(tx, period, lineId);
+      if (run?.status !== 'posted') throw new AppError('conflict', 'Post the run first.');
+      if (onlyUser && s.userId !== onlyUser) throw new AppError('not-found', 'Payslip not found.');
+      return s;
+    });
+    let doc = await existing();
+    if (!doc) {
+      const upload = await this.storage.put(Buffer.from(slip.html), 'text/html');
+      await this.tx.withTx(async (tx) => {
+        const created = await this.storage.createDocument(tx, upload, { name: `Payslip ${period} ${slip.name} ${lineId.slice(-6)}.html`, folder: 'hr', confidential: true, tags: ['payslip'], link: { entityType: 'payroll-line', entityId: lineId } });
+        await this.pdf.queue(tx, created!.id);
+      });
+      doc = await existing();
+    }
+    if (doc!.mime !== 'application/pdf') return { status: 'pending' as const };
+    return { status: 'ready' as const, url: await this.storage.presignDownload(doc!.storageKey, doc!.name) };
+  }
+
   mySlips(userId: string) {
     return this.tx.withTx(async (tx) => ({
       items: await tx.select({ id: payrollLines.id, period: payrollLines.period, net: payrollLines.net, paidAt: payrollLines.paidAt }).from(payrollLines).where(and(eq(payrollLines.userId, userId), sql`${payrollLines.net} is not null`)).orderBy(desc(payrollLines.period)),
@@ -265,21 +302,52 @@ export class PayrollService {
     return this.tx.withTx(async (tx) => {
       if ((await this.runOf(tx, period))?.status !== 'posted') throw new AppError('conflict', 'Post the run first.');
       const { rows } = await this.calculate(tx, period);
-      const contacts = await tx.select({ id: users.id, email: users.email, phoneEnc: users.phoneEnc }).from(users).where(inArray(users.id, rows.map((r) => r.userId)));
+      const contacts = await tx.select({ id: users.id, email: users.email, phoneEnc: users.phoneEnc }).from(users).where(inArray(users.id, rows.flatMap((r) => r.userId ?? [])));
+      const casual = await tx.select({ id: staffRecords.id, phoneEnc: staffRecords.phoneEnc }).from(staffRecords).where(inArray(staffRecords.id, rows.flatMap((r) => r.staffId ?? [])));
       const key = this.config.get('PII_KEY', { infer: true });
       for (const r of rows) {
         const c = contacts.find((u) => u.id === r.userId);
-        await this.comms.send('payslip.ready', { userId: r.userId, name: r.name, email: c?.email, phone: c?.phoneEnc ? decrypt(key, c.phoneEnc) : undefined }, { period, net: r.net.toLocaleString('en-US') }, { type: 'payroll-line', id: r.id });
+        const phoneEnc = c?.phoneEnc ?? casual.find((s) => s.id === r.staffId)?.phoneEnc;
+        await this.comms.send('payslip.ready', { userId: r.userId ?? undefined, name: r.name, email: c?.email, phone: phoneEnc ? decrypt(key, phoneEnc) : undefined }, { period, net: r.net.toLocaleString('en-US') }, { type: 'payroll-line', id: r.id });
       }
       return { sent: rows.length };
     });
   }
 
-  /** Fills the month from the staff records of employees who sign in (casuals are paid through requisitions). */
+  /**
+   * Fills the month from staff records: employees by their monthly pay, casual workers by days attended times their rate.
+   * shortcut: casual pay is taxed with the same PAYE/RSSB rules as salaries; add a casual-labour rate if the accountant asks.
+   */
   async fromStaff(period: string) {
-    const staff = await this.tx.withTx((tx) => tx.select().from(staffRecords).where(and(eq(staffRecords.status, 'active'), eq(staffRecords.category, 'employee'), sql`${staffRecords.userId} is not null`, sql`${staffRecords.basic} > 0`, sql`${staffRecords.startDate} <= ${periodEnd(period)}`)));
-    if (!staff.length) throw new AppError('invalid', 'No active employee has pay on their staff record.');
-    return this.saveLines(period, { lines: staff.map((s) => ({ userId: s.userId!, basic: s.basic, allowances: s.allowances, departmentId: s.departmentId, rssbNumber: s.rssbNumber ?? undefined })) });
+    const { companyId, userId } = CompanyContext.require();
+    const staff = await this.tx.withTx((tx) => tx.select().from(staffRecords).where(and(eq(staffRecords.status, 'active'), sql`${staffRecords.startDate} <= ${periodEnd(period)}`)));
+    const employees = staff.filter((s) => s.category === 'employee' && s.userId && s.basic > 0n);
+    const days = await this.tx.withTx((tx) =>
+      tx
+        .select({ staffId: attendance.staffId, n: sql<number>`count(*)`.mapWith(Number) })
+        .from(attendance)
+        .where(sql`${attendance.day} between ${`${period}-01`} and ${periodEnd(period)}`)
+        .groupBy(attendance.staffId),
+    );
+    const casuals = staff.flatMap((s) => {
+      const n = days.find((d) => d.staffId === s.id)?.n;
+      return s.category === 'casual' && n && s.dailyRate > 0n ? [{ s, pay: s.dailyRate * BigInt(n) }] : [];
+    });
+    if (!employees.length && !casuals.length) throw new AppError('invalid', 'Nobody has pay to add: check staff records and attendance.');
+    if (employees.length) await this.saveLines(period, { lines: employees.map((s) => ({ userId: s.userId!, basic: s.basic, allowances: s.allowances, departmentId: s.departmentId, rssbNumber: s.rssbNumber ?? undefined })) });
+    if (casuals.length)
+      await this.tx.withTx(async (tx) => {
+        await this.assertEditable(tx, period);
+        for (const { s, pay } of casuals) {
+          const values = { basic: pay, allowances: 0n, departmentId: s.departmentId, rssbNumber: s.rssbNumber };
+          await tx
+            .insert(payrollLines)
+            .values({ ...values, companyId, createdBy: userId, period, staffId: s.id, userId: s.userId })
+            .onConflictDoUpdate({ target: [payrollLines.companyId, payrollLines.period, payrollLines.staffId], set: { ...values, version: sql`${payrollLines.version} + 1` } });
+        }
+        await this.audit.record({ action: 'update', entity: 'payroll', entityId: period, entityRef: `Payroll ${period}`, summary: `Added ${casuals.length} casual worker(s) to ${period}`, module: 'taxes' });
+      });
+    return { saved: employees.length + casuals.length };
   }
 
   sendForApproval(user: SessionUser, period: string, note?: string) {
@@ -360,16 +428,18 @@ export class PayrollService {
 
   private async calculate(tx: Tx, period: string) {
     const stored = await tx
-      .select({ line: payrollLines, name: users.name })
+      .select({ line: payrollLines, name: personName })
       .from(payrollLines)
-      .innerJoin(users, eq(users.id, payrollLines.userId))
+      .leftJoin(users, eq(users.id, payrollLines.userId))
+      .leftJoin(staffRecords, eq(staffRecords.id, payrollLines.staffId))
       .where(eq(payrollLines.period, period))
-      .orderBy(asc(users.name));
+      .orderBy(asc(personName));
     const rates: TaxRateVersion = await this.rates.at(CompanyContext.require().companyId, `${period}-01`);
     const numbers = stored.map(({ line }) => ({ basic: Money.toNumber(line.basic), allowances: Money.toNumber(line.allowances) }));
     const rows = stored.map(({ line, name }, i) => ({
       id: line.id,
       userId: line.userId,
+      staffId: line.staffId,
       name,
       departmentId: line.departmentId,
       rssbNumber: line.rssbNumber,

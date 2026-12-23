@@ -2,22 +2,23 @@ import { linkParty } from '../parties/link.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.js';
 import { Injectable } from '@nestjs/common';
-import { and, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import { users } from '../database/schema/identity.js';
 import { landlords, leases, properties, units } from '../database/schema/real-estate.js';
-import { lastPeriods } from '../domain/dates.js';
+import { lastPeriods, periodOf } from '../domain/dates.js';
 import { AuditService } from '../shared/audit/audit.service.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
-import { csv, pageArray } from '../shared/pagination.js';
+import { csv } from '../shared/pagination.js';
 import { SearchService } from '../shared/search/search.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { BookRepository, found, type Book } from './book.repository.js';
 import { activity, assertRe, bump, current, linkedDocuments, searchable, updated } from './common.js';
 import { keyset, like } from './keyset.js';
+import { list, rows, standing } from './queries.js';
 import { setRate } from './rates.js';
 import type * as s from './real-estate.schemas.js';
 import * as v from './views.js';
@@ -55,7 +56,7 @@ export class PropertiesService {
       needle ? or(ilike(properties.name, needle), ilike(properties.address, needle), ilike(properties.upi, needle)) : undefined,
     );
     const found = await tx.select({ id: properties.id, key: k.key }).from(properties).where(and(where, k.after)).orderBy(...k.orderBy).limit(query.limit + 1);
-    const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(properties).where(where);
+    const total = query.cursor ? undefined : (await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(properties).where(where))[0]!.total;
     const page = k.page(found, query.limit);
     const ids = page.items.map((r) => r.id);
     const book = await this.books.load(tx, { propertyIds: ids });
@@ -70,47 +71,101 @@ export class PropertiesService {
     });
   }
 
-  /** Filters and sorts on computed figures, so every property is built. shortcut: move to SQL past a few thousand. */
+  /**
+   * The figures the cards filter, sort and total on, as SQL aggregates (the twin of `propertyStats` in views.ts);
+   * only the page's properties are then loaded.
+   */
   cards(query: s.In<typeof s.cardsQuery>) {
     return this.tx.withTx(async (tx) => {
       const asOf = this.clock.today();
-      const ids = (await tx.select({ id: properties.id }).from(properties)).map((p) => p.id);
-      const book = await this.books.load(tx, { propertyIds: ids });
-      const all = book.properties.map((property) => ({ property, landlord: book.landlords.find((l) => l.id === property.landlordId), stats: v.propertyStats(book, property.id, asOf) }));
-      const inTab = (r: (typeof all)[number], tab: string) => (tab === 'archived' ? r.property.status === 'archived' : r.property.status === 'active' && (tab === 'all' || r.property.type === tab));
-      const tabs = ['all', 'apartments', 'houses', 'offices', 'commercial', 'archived'];
-      const needle = query.q?.toLowerCase();
+      const cte = sql`${standing(asOf)}, unit_state as (
+          select u.property_id, cur.rent as lease_rent, coalesce(st.overdue, 0) as overdue,
+            case when cur."start" <= ${asOf}::date then 'occupied' when cur.id is not null then 'reserved' else coalesce(u.hold::text, 'vacant') end as state
+          from real_estate.units u
+          left join lateral (
+            select l.id, l.rent, l."start" from real_estate.leases l
+            where l.unit_id = u.id and l.status = 'active' and l."end" >= ${asOf}::date order by (l."start" <= ${asOf}::date) desc, l."start" limit 1
+          ) cur on true
+          left join standing st on st.id = cur.id
+          where u.deleted_at is null
+        ), unit_totals as (
+          select property_id, count(*) as units,
+            count(*) filter (where state = 'occupied') as occupied, count(*) filter (where state = 'vacant') as vacant,
+            count(*) filter (where state = 'maintenance') as maintenance, count(*) filter (where state = 'reserved') as reserved,
+            coalesce(sum(lease_rent) filter (where state = 'occupied'), 0) as rent_roll, sum(overdue) as overdue
+          from unit_state group by property_id
+        ), month_rent as (
+          select u.property_id, sum(i.amount) as due, coalesce(sum(p.paid), 0) as collected
+          from real_estate.rent_invoices i
+          join real_estate.leases l on l.id = i.lease_id join real_estate.units u on u.id = l.unit_id and u.deleted_at is null
+          left join paid p on p.id = i.id
+          where i.cancelled_at is null and i.kind = 'rent' and i.period = ${periodOf(asOf)}
+          group by u.property_id
+        ), prop as (
+          select p.id, p.name, p.neighbourhood, p.address, p.upi, p.type::text as type, p.status::text as status, p.landlord_id, ll.name as landlord_name,
+            coalesce(t.units, 0) as units, coalesce(t.occupied, 0) as occupied, coalesce(t.vacant, 0) as vacant,
+            coalesce(t.maintenance, 0) as maintenance, coalesce(t.reserved, 0) as reserved,
+            coalesce(t.rent_roll, 0) as rent_roll, coalesce(t.overdue, 0) as overdue,
+            coalesce(t.occupied::numeric / nullif(t.units, 0), 0) as occupancy_rate,
+            coalesce(m.collected::numeric / nullif(m.due, 0), 0) as collected_rate
+          from real_estate.properties p
+          left join real_estate.landlords ll on ll.id = p.landlord_id
+          left join unit_totals t on t.property_id = p.id
+          left join month_rent m on m.property_id = p.id
+        )`;
+      const tabs: Record<string, SQL> = {
+        all: sql`status = 'active'`,
+        ...Object.fromEntries(['apartments', 'houses', 'offices', 'commercial'].map((t) => [t, sql`(status = 'active' and type = ${t})`])),
+        archived: sql`status = 'archived'`,
+      };
       const [location, landlord, vacancy] = [csv(query.location), csv(query.landlord), csv(query.vacancy)];
-      const found = all.filter(
-        (r) =>
-          (!query.tab || inTab(r, query.tab)) &&
-          (!needle || [r.property.name, r.property.neighbourhood, r.property.address, r.landlord?.name, r.property.upi].some((x) => x?.toLowerCase().includes(needle))) &&
-          (!location || location.includes(r.property.neighbourhood)) &&
-          (!landlord || landlord.includes(r.property.landlordId)) &&
-          (!vacancy ||
-            vacancy.some((x) => {
-              const o = r.stats.occupancy;
-              return x === 'vacant' ? o.vacant > 0 : x === 'full' ? o.total > 0 && o.occupied === o.total : x === 'maintenance' ? o.maintenance > 0 : x === 'reserved' && o.reserved > 0;
-            })),
-      );
-      const rate = (r: (typeof all)[number]) => (r.stats.month.due ? Number(r.stats.month.collected) / Number(r.stats.month.due) : 0);
+      const states: Record<string, SQL> = { vacant: sql`vacant > 0`, full: sql`(units > 0 and occupied = units)`, maintenance: sql`maintenance > 0`, reserved: sql`reserved > 0` };
+      const needle = query.q ? like(query.q) : undefined;
+      const picked = vacancy?.flatMap((x) => (Object.hasOwn(states, x) ? [states[x]!] : []));
+      const filters = [
+        query.tab && tabs[query.tab],
+        needle && sql`(name ilike ${needle} or neighbourhood ilike ${needle} or address ilike ${needle} or landlord_name ilike ${needle} or upi ilike ${needle})`,
+        location && sql`neighbourhood in (${list(location)})`,
+        landlord && sql`landlord_id::text in (${list(landlord)})`,
+        picked && (picked.length ? sql`(${sql.join(picked, sql` or `)})` : sql`false`),
+      ].filter((f) => !!f) as SQL[];
+      const where = filters.length ? sql.join(filters, sql` and `) : sql`true`;
       // Each key already points the way the screen reads it; `-` reverses.
-      const page = pageArray(found, query, { occupancy: (r) => -r.stats.occupancy.rate, name: (r) => r.property.name, rent: (r) => -r.stats.rentRoll, collected: (r) => -rate(r), overdue: (r) => -r.stats.overdueAmount }, 'occupancy');
-      const active = all.filter((r) => r.property.status === 'active');
-      const sum = (rows: typeof all, f: (r: (typeof all)[number]) => number) => rows.reduce((n, r) => n + f(r), 0);
+      const k = keyset(query, { occupancy: sql`-occupancy_rate`, name: sql`name`, rent: sql`-rent_roll`, collected: sql`-collected_rate`, overdue: sql`-overdue` }, 'occupancy', sql`id`);
+      const found = await rows<{ id: string; key: string }>(tx, sql`${cte} select id, ${k.key} as key from prop where ${where}${k.after ? sql` and ${k.after}` : sql``} order by ${sql.join(k.orderBy, sql`, `)} limit ${query.limit + 1}`);
+      const page = k.page(found, query.limit);
+      const book = await this.books.load(tx, { propertyIds: page.items.map((r) => r.id) });
+      const items = page.items.map(({ id }) => {
+        const property = book.properties.find((p) => p.id === id)!;
+        return { property, landlord: book.landlords.find((l) => l.id === property.landlordId), stats: v.propertyStats(book, id, asOf) };
+      });
+      // Counts, summary and totals come with the first page only.
+      if (query.cursor) return { items, nextCursor: page.nextCursor };
+
+      const tabCounts = sql.join(Object.entries(tabs).map(([name, f]) => sql`count(*) filter (where ${f}) as ${sql.identifier(name)}`), sql`, `);
+      const [counts] = await rows<Record<string, string>>(tx, sql`${cte} select ${tabCounts} from prop`);
+      const [sum] = await rows<Record<string, string>>(
+        tx,
+        sql`${cte} select count(*) as active, coalesce(sum(units), 0) as units, coalesce(sum(occupied), 0) as occupied, coalesce(sum(vacant), 0) as vacant, coalesce(sum(overdue), 0) as overdue from prop where ${tabs.all}`,
+      );
+      const locations = await rows<{ neighbourhood: string }>(tx, sql`${cte} select distinct neighbourhood from prop where ${tabs.all} order by 1`);
+      const owners = await rows<{ id: string; name: string }>(tx, sql`${cte} select distinct landlord_id as id, landlord_name as name from prop where ${tabs.all} and landlord_name is not null order by name`);
+      const [totals] = await rows<Record<string, string>>(tx, sql`${cte} select count(*) as total, coalesce(sum(rent_roll), 0) as rent, coalesce(sum(overdue), 0) as overdue from prop where ${where}`);
       return {
-        ...page,
-        counts: Object.fromEntries(tabs.map((t) => [t, all.filter((r) => inTab(r, t)).length])),
+        items,
+        nextCursor: page.nextCursor,
+        total: Number(totals!.total),
+        counts: Object.fromEntries(Object.entries(counts!).map(([name, n]) => [name, Number(n)])),
         summary: {
-          active: active.length,
-          units: sum(active, (r) => r.stats.occupancy.total),
-          occupied: sum(active, (r) => r.stats.occupancy.occupied),
-          vacant: sum(active, (r) => r.stats.occupancy.vacant),
-          overdue: v.sumOf(active, (r) => r.stats.overdueAmount),
-          locations: [...new Set(active.map((r) => r.property.neighbourhood))].sort(),
-          landlords: [...new Map(active.flatMap((r) => (r.landlord ? [[r.landlord.id, r.landlord.name] as const] : []))).entries()].map(([id, name]) => ({ id, name })),
+          active: Number(sum!.active),
+          units: Number(sum!.units),
+          occupied: Number(sum!.occupied),
+          vacant: Number(sum!.vacant),
+          overdue: BigInt(sum!.overdue!),
+          locations: locations.map((l) => l.neighbourhood),
+          landlords: owners,
         },
-        totals: { rent: v.sumOf(found, (r) => r.stats.rentRoll), overdue: v.sumOf(found, (r) => r.stats.overdueAmount) },
+        totals: { rent: BigInt(totals!.rent!), overdue: BigInt(totals!.overdue!) },
       };
     });
   }
@@ -307,7 +362,7 @@ export class PropertiesService {
       const k = keyset(query, { name: landlords.name, createdAt: landlords.createdAt }, 'name', landlords.id);
       const where = query.q ? ilike(landlords.name, like(query.q)) : undefined;
       const found = await tx.select({ row: landlords, id: landlords.id, key: k.key }).from(landlords).where(and(where, k.after)).orderBy(...k.orderBy).limit(query.limit + 1);
-      const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(landlords).where(where);
+      const total = query.cursor ? undefined : (await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(landlords).where(where))[0]!.total;
       const page = k.page(found, query.limit);
       return { ...page, items: page.items.map(({ row: { companyId: _, ...landlord } }) => landlord), total };
     });

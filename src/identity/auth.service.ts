@@ -215,7 +215,7 @@ export class AuthService {
     if (n > 3) return;
     // Not awaited: the answer must take as long whether or not the account exists.
     void this.accountByEmail(email)
-      .then((account) => (account?.active && !account.invited ? this.links.send('reset', account.key, account.email) : undefined))
+      .then((account) => (account?.active && !account.invited ? this.links.send('reset', account.key, account.email, account.companyId ?? undefined) : undefined))
       .catch((error: unknown) => console.error('password reset mail failed', error));
   }
 

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { Public } from '../shared/auth/decorators.js';
 import { Idempotent } from '../shared/idempotency/index.js';
@@ -90,6 +91,12 @@ export class PublicController {
   @Get('checkout/orders/:token')
   status(@Param('token', { schema: s.idParam }) token: string) {
     return this.checkout.status(token);
+  }
+
+  @Post('checkout/orders/:token/retry')
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  retry(@Param('token', { schema: s.idParam }) token: string, @Body({ schema: s.retryBody }) body: z.output<typeof s.retryBody>) {
+    return this.checkout.retryPayment(token, body);
   }
 
   @Post('checkout/orders')

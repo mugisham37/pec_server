@@ -16,9 +16,10 @@ import { AppError } from '../../shared/errors.js';
 import { CompanyContext } from '../../shared/tenancy.js';
 import { uuidv7 } from '../../shared/ids.js';
 import { DEPT, found, tenant } from '../access.js';
+import { pointsBalance } from '../stored-value.js';
 import { pointsFor } from './rules.js';
 
-export const newRef = (prefix: string) => `${prefix}-${uuidv7().slice(-8).toUpperCase()}`;
+export const newRef = (prefix: string, length = 8) => `${prefix}-${uuidv7().replaceAll('-', '').slice(-length).toUpperCase()}`;
 
 /** For work a customer, supplier or webhook starts: the staff permission check does not apply to them. */
 export const systemUser = (id: string) =>
@@ -86,14 +87,15 @@ export class RetailSupport {
     return phone ? this.comms.send(eventKey, { phone, name: customer!.name, partyId: customer!.partyId ?? undefined }, data, undefined, { channels: ['sms'], text }) : Promise.resolve([]);
   }
 
-  async points(tx: Tx, partyId: string) {
-    const [r] = await tx.select({ n: sql<number>`coalesce(sum(${loyaltyEntries.points}), 0)`.mapWith(Number) }).from(loyaltyEntries).where(eq(loyaltyEntries.partyId, partyId));
-    return r!.n;
+  points(tx: Tx, partyId: string) {
+    return pointsBalance(tx, partyId);
   }
 
   /** Points are money we owe: expense now, liability until redeemed. Once per order. */
   async earn(tx: Tx, partyId: string | null | undefined, orderRef: string, total: bigint) {
-    const points = pointsFor(total);
+    // Points are not earned on points spent.
+    const [spent] = await tx.select({ n: sql<number>`coalesce(sum(${loyaltyEntries.points}), 0)`.mapWith(Number) }).from(loyaltyEntries).where(sql`${loyaltyEntries.orderRef} = ${orderRef} and ${loyaltyEntries.reason} = 'redeemed'`);
+    const points = pointsFor(total + BigInt(spent!.n));
     if (!partyId || points <= 0) return;
     const [row] = await tx
       .insert(loyaltyEntries)

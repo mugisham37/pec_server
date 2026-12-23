@@ -6,7 +6,6 @@ import { z } from 'zod';
 import type { Env } from '../../config/env.js';
 import type { Tx } from '../../database/database.module.js';
 import { landlords, properties } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { TxService } from '../../database/tx.service.js';
 import { addDays, addMonths } from '../../domain/dates.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
@@ -19,7 +18,7 @@ import { rows } from '../queries.js';
 import { DEPT, payAccount } from '../common.js';
 import { DealsService } from '../deals.service.js';
 import * as v from '../views.js';
-import { add, big, find, must, patch, rwf, systemActor, type Rec } from './records.js';
+import { add, big, find, must, patch, rwf, systemActor, type Rec, R } from './records.js';
 import { day, lines, one, phone, req, str } from './shared.js';
 import type { Register } from './types.js';
 import { UpkeepService } from './upkeep.service.js';
@@ -116,8 +115,9 @@ export class OwnersService {
           accept: {
             from: ['made'],
             to: 'accepted',
-            run: async ({ tx, user, rec }) => {
-              await this.deals.moveStage(user, rec.data.dealRef as string, { stage: 'under-contract', agreedPrice: rec.amount! });
+            schema: z.object({ agreementDocument: req }),
+            run: async ({ tx, user, rec, body }) => {
+              await this.deals.moveStage(user, rec.data.dealRef as string, { stage: 'under-contract', agreedPrice: rec.amount!, agreementDocument: body.agreementDocument });
               for (const item of ['title-search', 'mortgage', 'notary', 'land-transfer']) {
                 await add(tx, 'checklist', 'DD', { status: 'open', parentId: rec.id, data: { dealRef: rec.data.dealRef, item } });
               }
@@ -136,6 +136,10 @@ export class OwnersService {
         prefix: 'CA',
         status: 'agreed',
         schema: z.object({ dealRef: req, name: req, sharePct: z.coerce.number().min(1).max(90) }),
+        create: async ({ tx, body }) => {
+          const taken = (await find(tx, 'co-agents', sql`${R.data}->>'dealRef' = ${body.dealRef}`)).reduce((n, c) => n + Number(c.data.sharePct), 0);
+          if (taken + body.sharePct > 90) throw new AppError('conflict', `Only ${90 - taken}% of this commission is left to share.`);
+        },
       },
       instalments: {
         prefix: 'PI',
@@ -192,6 +196,8 @@ export class OwnersService {
 
   /** Reservation deposit plus equal monthly instalments for the rest. */
   async afterCreate(tx: Tx, kind: string, rec: Rec) {
+    // A co-agent added after completion is posted at once.
+    if (kind === 'co-agents') return this.deals.splitCommission(tx, rec.data.dealRef as string);
     if (kind !== 'reservations') return;
     const deposit = big(rec.data.deposit);
     const n = BigInt(rec.data.instalments as number);

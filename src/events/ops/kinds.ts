@@ -25,7 +25,7 @@ const kind = (data: z.ZodRawShape, status = 'active', actions?: Kind['actions'],
 });
 
 export const KINDS = {
-  policy: kind({ bookingFee: amount.default('0'), perBuyer: count.default(0), reentry: z.boolean().default(false), transfers: z.boolean().default(true), refunds: z.boolean().default(true) }),
+  policy: kind({ bookingFee: amount.default('0'), tillFee: amount.optional(), perBuyer: count.default(0), reentry: z.boolean().default(false), transfers: z.boolean().default(true), refunds: z.boolean().default(true) }),
   tier: kind({ ticketTypeId: id, price: amount, from: date.optional(), afterSold: count.optional(), minQty: count.optional() }),
   'type-meta': kind({ ticketTypeId: id, admits: z.coerce.number().int().min(1).max(50).default(1), days: z.array(date).max(31).default([]) }),
   'access-code': kind({ code: text(40), ticketTypeIds: z.array(id).min(1).max(50), until: date.optional() }),
@@ -45,7 +45,7 @@ export const KINDS = {
     pay: move(['signed', 'performed'], 'paid'),
     perform: move('signed', 'performed'),
   }),
-  partner: kind({ basis: z.enum(['revenue', 'profit']), sharePercent: z.coerce.number().min(0).max(100), flat: amount.default('0'), signedName: z.string().optional(), signedAt: z.string().optional() }, 'draft', {
+  partner: kind({ basis: z.enum(['revenue', 'profit']), sharePercent: z.coerce.number().min(0).max(100), flat: amount.default('0'), templateId: id.optional(), signedName: z.string().optional(), signedAt: z.string().optional() }, 'draft', {
     offer: move(['draft', 'declined'], 'offered'),
     sign: move('offered', 'signed'),
     decline: move('offered', 'declined'),
@@ -85,7 +85,14 @@ export const KINDS = {
   notify: kind({ phone: z.string(), ticketTypeId: id.optional() }, 'waiting', { cancel: move(['waiting', 'told'], 'cancelled') }),
   choice: kind({ orderRef: z.string() }, 'asked', { keep: move('asked', 'keep'), refund: move('asked', 'refunded') }),
   survey: kind({ orderRef: z.string(), score: z.number().optional(), comment: note }, 'sent'),
-  request: kind({ ticketId: id, type: z.enum(['transfer', 'name-change', 'upgrade', 'refund']), reason: note, toName: z.string().optional(), toPhone: z.string().optional(), ticketTypeId: id.optional(), paymentId: z.string().optional() }, 'pending', {
+  /** Corporate or block booking: capacity is held from the quote until the named tickets are issued. */
+  booking: kind({ ticketTypeId: id, qty: z.coerce.number().int().min(1).max(5000), email: z.email().optional(), phone: z.string().max(30).optional(), invoiceRef: z.string().optional(), orderRef: z.string().optional() }, 'draft', {
+    quote: move(['draft', 'quoted'], 'quoted'),
+    invoice: move(['draft', 'quoted'], 'invoiced'),
+    issue: move('invoiced', 'issued'),
+    cancel: move(['draft', 'quoted', 'invoiced'], 'cancelled'),
+  }),
+  request: kind({ ticketId: id, type: z.enum(['transfer', 'name-change', 'upgrade', 'exchange', 'refund']), reason: note, toName: z.string().optional(), toPhone: z.string().optional(), ticketTypeId: id.optional(), paymentId: z.string().optional() }, 'pending', {
     approve: move('pending', 'done'),
     reject: move(['pending', 'awaiting-payment'], 'rejected'),
   }),
@@ -119,13 +126,16 @@ export const actionBody = z.object({
   buyerName: z.string().max(120).optional(),
   reason: z.string().max(500).optional(),
   name: z.string().max(120).optional(),
+  /** Named list for a booking: name, phone, email per line. */
+  csv: z.string().max(200_000).optional(),
 });
 export type ActionInput = z.output<typeof actionBody>;
 
 export const gateBody = z.object({ code: z.string().trim().min(4).max(200), gate: text(40), deviceId: text(80), dir: z.enum(['in', 'out']).default('in') });
-export const ticketActionBody = z.object({ name: z.string().trim().max(120).optional(), phone: z.string().trim().max(30).optional(), ticketTypeId: id.optional(), reason: z.string().trim().max(500).optional() });
+export const ticketActionBody = z.object({ name: z.string().trim().max(120).optional(), phone: z.string().trim().max(30).optional(), ticketTypeId: id.optional(), exchangeTo: id.optional(), reason: z.string().trim().max(500).optional() });
 export const cashupBody = z.object({ counted: amount, note });
 export const notifyBody = z.object({ phone: z.string().trim().min(9).max(30), ticketTypeId: id.optional() });
 export const answerBody = z.object({ answer: z.enum(['accept', 'decline', 'keep', 'refund']).optional(), score: z.number().int().min(0).max(10).optional(), comment: z.string().trim().max(1000).optional() });
+export const agentSaleBody = z.object({ buyerName: z.string().trim().min(1).max(120), phone: z.string().trim().min(9).max(30), qty: z.coerce.number().int().min(1).max(500).default(1) });
 export const actionParam = z.string().max(20);
 export const codeParam = z.string().max(80);

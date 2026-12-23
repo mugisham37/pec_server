@@ -10,12 +10,13 @@ import { AppError } from '../../shared/errors.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
 import { LedgerService } from '../../finance/ledger/ledger.service.js';
 import { Clock } from '../../shared/clock.js';
+import { StorageService } from '../../shared/storage/storage.service.js';
 import { assertRe, DEPT } from '../common.js';
 import { rows } from '../queries.js';
 import { BillingService } from './billing.service.js';
 import { MarketService } from './market.service.js';
 import { OwnersService } from './owners.service.js';
-import { add, listQuery, must, page, patch, view, type Rec } from './records.js';
+import { add, listQuery, must, page, patch, tableName, view, type Rec } from './records.js';
 import { TenancyService } from './tenancy.service.js';
 import type { Register } from './types.js';
 import { UpkeepService } from './upkeep.service.js';
@@ -35,7 +36,21 @@ export class RentalsService implements OnApplicationBootstrap {
     private readonly billing: BillingService,
     private readonly upkeep: UpkeepService,
     private readonly owners: OwnersService,
+    private readonly storage: StorageService,
   ) {}
+
+  /** Photo keys sent with a record or a step are checked in storage before the transaction. */
+  private async checkPhotos(body: { photos?: string[] }) {
+    const uploads = await Promise.all((body.photos ?? []).map((k) => this.storage.verifyUpload(k)));
+    if (uploads.some((u) => !u.mime.startsWith('image/'))) throw new AppError('invalid', 'Photos must be images.');
+  }
+
+  async files(kind: string, id: string) {
+    const rec = await this.get(kind, id);
+    const data = rec as { photos?: string[]; result?: { photos?: string[] }; completion?: { photos?: string[] }; documents?: { key: string; name: string }[] };
+    const photos = [data.photos, data.result?.photos, data.completion?.photos].flatMap((p) => p ?? []).map((key, i) => ({ key, name: `Photo ${i + 1}` }));
+    return Promise.all([...(data.documents ?? []), ...photos].map(async (f) => ({ name: f.name, url: await this.storage.presignDownload(f.key, f.name) })));
+  }
 
   /** Deposits and payouts also pay holding deposits, instalments and deposit refunds. Wraps the handlers registered at init. */
   onApplicationBootstrap() {
@@ -106,12 +121,13 @@ export class RentalsService implements OnApplicationBootstrap {
     return this.audit.record({ action, entity: kind, entityId: rec.id, entityRef: rec.ref, summary: `${what} ${rec.ref}` });
   }
 
-  create(user: SessionUser, kind: string, input: unknown) {
+  async create(user: SessionUser, kind: string, input: unknown) {
     assertRe(user, 'create');
     const def = this.def(kind);
     // Registers without a form are written by the system only.
     if (def.schema instanceof z.ZodNever) throw new AppError('forbidden', 'This record is created by the system.');
     const body = this.parse(def.schema, input);
+    await this.checkPhotos(body);
     return this.tx.withTx(async (tx) => {
       const columns = await def.create?.({ tx, user, body });
       const rec = await add(tx, kind, def.prefix, { status: def.status, ...columns, data: body });
@@ -129,6 +145,7 @@ export class RentalsService implements OnApplicationBootstrap {
     if (action.finance) assertCan(user, 'transactions', 'edit');
     else assertRe(user, 'edit');
     let body = action.schema ? this.parse(action.schema, input) : {};
+    await this.checkPhotos(body);
     if (action.pre) body = { ...body, ...((await action.pre(body)) as object) };
     return this.tx.withTx(async (tx) => {
       const rec = await must(tx, kind, id, true);
@@ -146,7 +163,10 @@ export class RentalsService implements OnApplicationBootstrap {
   options() {
     return this.tx.withTx(async (tx) => {
       const opt = async (q: ReturnType<typeof sql>) => rows<{ value: string; label: string }>(tx, q);
-      const records = (kind: string, label: ReturnType<typeof sql>) => opt(sql`select id as value, ${label} as label from real_estate.rental_records where kind = ${kind} order by id desc`);
+      const records = (kind: string, label: ReturnType<typeof sql>) => {
+        const where = tableName(kind) === 'real_estate.rental_records' ? sql`where kind = ${kind}` : sql``;
+        return opt(sql`select id as value, ${label} as label from ${sql.raw(tableName(kind))} ${where} order by id desc`);
+      };
       return {
         units: await opt(sql`select u.id as value, p.name || ' ' || u.label as label from real_estate.units u join real_estate.properties p on p.id = u.property_id where u.deleted_at is null order by 2`),
         properties: await opt(sql`select id as value, name as label from real_estate.properties order by name`),
@@ -171,5 +191,6 @@ export class RentalsService implements OnApplicationBootstrap {
     await this.billing.monthly();
     await this.billing.collections();
     await this.upkeep.run();
+    await this.market.reminders();
   }
 }

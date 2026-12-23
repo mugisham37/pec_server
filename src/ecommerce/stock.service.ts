@@ -1,10 +1,16 @@
-import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
-import type { z } from 'zod';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { and, asc, desc, eq, inArray, lt, lte, sql, type AnyColumn } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import { products, variants } from '../database/schema/ecommerce.js';
 import { locations } from '../database/schema/locations.js';
+import { approvals as approvalRows } from '../database/schema/operations.js';
+import { shopSettings } from '../database/schema/shop.js';
+import { STOCK_WRITE_OFF_THRESHOLD, withinLimit } from '../domain/rules.js';
+import { ApprovalHandlerRegistry } from '../shared/approvals/handlers.js';
+import { ApprovalsService } from '../shared/approvals/approvals.service.js';
+import { decodeCursor, keyset, toPage } from '../shared/pagination.js';
 import { batches, serials, stockCountLines, stockCounts, stockLevels, stockTransferLines, stockTransfers } from '../database/schema/stock.js';
 import { AuditService } from '../shared/audit/audit.service.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
@@ -20,15 +26,30 @@ type Transfer = typeof stockTransfers.$inferSelect;
 type Count = typeof stockCounts.$inferSelect;
 
 /** Levels, reorder points, transfers, counts, batches and serials. Movements go through StockRepository. */
+/** Newest first; ids are time-ordered, so the last id is the cursor. */
+const byId = <T extends { id: string }>(rows: T[], limit: number) => toPage(rows, limit, (r) => r.id);
+const before = (column: AnyColumn, cursor?: string) => (cursor ? lt(column, decodeCursor(cursor, z.uuid())) : undefined);
+
 @Injectable()
-export class StockService {
+export class StockService implements OnModuleInit {
   constructor(
     private readonly tx: TxService,
     private readonly clock: Clock,
     private readonly audit: AuditService,
     private readonly numbering: NumberingService,
     private readonly stock: StockRepository,
+    private readonly approvals: ApprovalsService,
+    private readonly handlers: ApprovalHandlerRegistry,
   ) {}
+
+  onModuleInit() {
+    // Shares the write-off flow: ids that aren't stock counts are ignored.
+    const decide = async (tx: Tx, id: string, approved: boolean, by: string) => {
+      const [c] = await tx.select().from(stockCounts).where(eq(stockCounts.id, id)).for('update');
+      if (approved && c?.status === 'variance') await this.postCount(tx, c, by);
+    };
+    this.handlers.register({ type: 'stock-write-off', onApproved: (tx, id, by) => decide(tx, id, true, by), onRejected: (tx, id, by) => decide(tx, id, false, by) });
+  }
 
   private record(entity: string, row: { id: string; ref: string }, summary: string) {
     return this.audit.record({ action: 'update', entity, entityId: row.id, entityRef: row.ref, summary, module: 'ecommerce' });
@@ -40,23 +61,25 @@ export class StockService {
     return l;
   }
 
-  private levelRows(tx: Tx, where: ReturnType<typeof and>) {
+  private levelQuery(tx: Tx) {
     return tx
       .select({ level: stockLevels, sku: variants.sku, product: products.name, lowStockAt: products.lowStockAt, location: locations.name })
       .from(stockLevels)
       .innerJoin(variants, eq(variants.id, stockLevels.variantId))
       .innerJoin(products, eq(products.id, variants.productId))
-      .innerJoin(locations, eq(locations.id, stockLevels.locationId))
-      .where(where)
-      .orderBy(asc(products.name), asc(locations.name));
+      .innerJoin(locations, eq(locations.id, stockLevels.locationId));
+  }
+
+  private levelRows(tx: Tx, where: ReturnType<typeof and>) {
+    return this.levelQuery(tx).where(where).orderBy(asc(products.name), asc(locations.name));
   }
 
   levels(user: SessionUser, q: z.output<typeof s.levelsQuery>) {
     return this.tx.withTx(async (tx) => {
-      const rows = await this.levelRows(tx, and(q.locationId ? eq(stockLevels.locationId, q.locationId) : undefined, q.variantId ? eq(stockLevels.variantId, q.variantId) : undefined));
+      const where = and(q.locationId ? eq(stockLevels.locationId, q.locationId) : undefined, q.variantId ? eq(stockLevels.variantId, q.variantId) : undefined, before(stockLevels.id, q.cursor));
+      const rows = await this.levelQuery(tx).where(where).orderBy(desc(stockLevels.id)).limit(q.limit + 1);
       const cost = seesCost(user);
-      // shortcut: unpaged; page it past a few thousand variant/location pairs.
-      return { items: rows.map(({ level, ...r }) => ({ ...view(level), ...r, avgCost: cost ? level.avgCost : undefined })) };
+      return byId(rows.map(({ level, ...r }) => ({ ...view(level), ...r, id: level.id, avgCost: cost ? level.avgCost : undefined })), q.limit);
     });
   }
 
@@ -110,10 +133,11 @@ export class StockService {
     return this.transferView(tx, next);
   }
 
-  transfers() {
+  transfers(q: z.output<typeof s.pageQuery>) {
     return this.tx.withTx(async (tx) => {
-      const rows = await tx.select().from(stockTransfers).orderBy(desc(stockTransfers.createdAt)).limit(100);
-      return { items: await Promise.all(rows.map((t) => this.transferView(tx, t))) };
+      const rows = await tx.select().from(stockTransfers).where(before(stockTransfers.id, q.cursor)).orderBy(desc(stockTransfers.id)).limit(q.limit + 1);
+      const page = byId(rows, q.limit);
+      return { ...page, items: await Promise.all(page.items.map((t) => this.transferView(tx, t))) };
     });
   }
 
@@ -190,8 +214,11 @@ export class StockService {
     return this.countView(tx, next);
   }
 
-  counts() {
-    return this.tx.withTx(async (tx) => ({ items: (await tx.select().from(stockCounts).orderBy(desc(stockCounts.createdAt)).limit(100)).map(view) }));
+  counts(q: z.output<typeof s.pageQuery>) {
+    return this.tx.withTx(async (tx) => {
+      const page = byId(await tx.select().from(stockCounts).where(before(stockCounts.id, q.cursor)).orderBy(desc(stockCounts.id)).limit(q.limit + 1), q.limit);
+      return { ...page, items: page.items.map(view) };
+    });
   }
 
   getCount(ref: string) {
@@ -248,33 +275,68 @@ export class StockService {
   }
 
   /** Posts the difference (not the absolute figure), so sales made during the count survive. */
+  private async postCount(tx: Tx, c: Count, by: string) {
+    const lines = await tx.select().from(stockCountLines).where(eq(stockCountLines.countId, c.id));
+    await this.stock.move(
+      tx,
+      lines.map((l) => ({ variantId: l.variantId, qty: l.counted! - l.expected!, reason: 'adjust' as const, locationId: c.locationId, source: { type: 'count' as const, id: c.id }, note: `Count ${c.ref}`, byId: by })),
+    );
+    return this.saveCount(tx, c, { status: 'posted', approvedById: by, postedAt: this.clock.now() }, `Approved count ${c.ref}`);
+  }
+
+  /** What the count is worth, gains and losses alike: they must not cancel each other out. */
+  private async varianceValue(tx: Tx, c: Count) {
+    const rows = await tx
+      .select({ line: stockCountLines, avg: stockLevels.avgCost, cost: products.cost })
+      .from(stockCountLines)
+      .innerJoin(variants, eq(variants.id, stockCountLines.variantId))
+      .innerJoin(products, eq(products.id, variants.productId))
+      .leftJoin(stockLevels, and(eq(stockLevels.variantId, stockCountLines.variantId), eq(stockLevels.locationId, c.locationId)))
+      .where(eq(stockCountLines.countId, c.id));
+    return rows.reduce((n, r) => n + BigInt(Math.abs(r.line.counted! - r.line.expected!)) * (r.avg || r.cost), 0n);
+  }
+
+  /** The store manager posts small variances; larger ones go to Finance / the CEO through approvals. */
   approveCount(user: SessionUser, ref: string) {
-    allow(user, 'approve');
+    allow(user, user.role === 'department-manager' ? 'edit' : 'approve');
     return this.tx.withTx(async (tx) => {
       const c = await this.count(tx, ref, 'variance');
-      const lines = await tx.select().from(stockCountLines).where(eq(stockCountLines.countId, c.id));
-      await this.stock.move(
-        tx,
-        lines.map((l) => ({ variantId: l.variantId, qty: l.counted! - l.expected!, reason: 'adjust' as const, locationId: c.locationId, source: { type: 'count' as const, id: c.id }, note: `Count ${ref}` })),
-      );
-      return this.saveCount(tx, c, { status: 'posted', approvedById: user.userId, postedAt: this.clock.now() }, `Approved count ${ref}`);
+      const value = await this.varianceValue(tx, c);
+      const [settings] = await tx.select({ limit: shopSettings.countVarianceLimit }).from(shopSettings);
+      const limit = settings?.limit ?? BigInt(STOCK_WRITE_OFF_THRESHOLD);
+      const senior = (user.role === 'ceo' || user.role === 'finance-manager') && withinLimit(user.role, Number(value));
+      if (value <= limit || senior) return this.postCount(tx, c, user.userId);
+      const [open] = await tx.select({ id: approvalRows.id }).from(approvalRows).where(and(eq(approvalRows.subjectId, c.id), eq(approvalRows.status, 'pending')));
+      if (open) throw new AppError('conflict', `${ref} is already waiting for approval.`);
+      // 'finance' has no department manager step, so it starts with the finance manager.
+      const { route } = await this.approvals.submit(tx, { subjectType: 'stock-write-off', subjectId: c.id, subjectRef: ref, title: `Stock count ${ref} variance`, amount: value, departmentId: 'finance', requesterId: user.userId });
+      if (!route.length) return this.postCount(tx, c, user.userId);
+      await this.record('stock-count', c, `Variance of ${value} RWF sent for approval`);
+      return { ...(await this.countView(tx, c)), pendingApproval: true };
     });
   }
 
   cancelCount(user: SessionUser, ref: string) {
     allow(user);
-    return this.tx.withTx(async (tx) => this.saveCount(tx, await this.count(tx, ref, 'planned', 'counting', 'variance'), { status: 'cancelled' }, `Cancelled count ${ref}`));
+    return this.tx.withTx(async (tx) => {
+      const c = await this.count(tx, ref, 'planned', 'counting', 'variance');
+      await this.approvals.cancel(tx, 'stock-write-off', c.id);
+      return this.saveCount(tx, c, { status: 'cancelled' }, `Cancelled count ${ref}`);
+    });
   }
 
+  /** First to expire first. */
   expiring(q: z.output<typeof s.expiryQuery>) {
     return this.tx.withTx(async (tx) => {
+      const k = keyset('expiry', { expiry: sql`coalesce(${batches.expiresOn}, '9999-12-31'::date)` }, 'expiry', batches.id, q.cursor);
       const rows = await tx
-        .select()
+        .select({ row: batches, id: batches.id, cursorKey: k.key })
         .from(batches)
-        .where(and(sql`${batches.qty} > 0`, q.before ? lte(batches.expiresOn, q.before) : undefined, q.variantId ? eq(batches.variantId, q.variantId) : undefined))
-        .orderBy(asc(batches.expiresOn))
-        .limit(500);
-      return { items: rows.map(view) };
+        .where(and(sql`${batches.qty} > 0`, q.before ? lte(batches.expiresOn, q.before) : undefined, q.variantId ? eq(batches.variantId, q.variantId) : undefined, k.after))
+        .orderBy(...k.orderBy)
+        .limit(q.limit + 1);
+      const page = k.page(rows, q.limit);
+      return { ...page, items: page.items.map((r) => view(r.row)) };
     });
   }
 
@@ -283,10 +345,11 @@ export class StockService {
       const rows = await tx
         .select()
         .from(serials)
-        .where(and(q.variantId ? eq(serials.variantId, q.variantId) : undefined, q.serial ? eq(serials.serial, q.serial) : undefined))
-        .orderBy(desc(serials.createdAt))
-        .limit(500);
-      return { items: rows.map(view) };
+        .where(and(q.variantId ? eq(serials.variantId, q.variantId) : undefined, q.serial ? eq(serials.serial, q.serial) : undefined, before(serials.id, q.cursor)))
+        .orderBy(desc(serials.id))
+        .limit(q.limit + 1);
+      const page = byId(rows, q.limit);
+      return { ...page, items: page.items.map(view) };
     });
   }
 }

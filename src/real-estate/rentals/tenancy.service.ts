@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { CommsService } from '../../comms/comms.service.js';
 import type { Tx } from '../../database/database.module.js';
 import { leases, rentInvoices, rentPayments, tenants } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { documentTemplates, signatures } from '../../database/schema/templates.js';
 import { TxService } from '../../database/tx.service.js';
 import { addDays, addMonths, daysBetween, periodOf } from '../../domain/dates.js';
@@ -27,7 +26,7 @@ import { DEPT, payAccount } from '../common.js';
 import { LeasesService } from '../leases.service.js';
 import { MaintenanceService } from '../maintenance.service.js';
 import * as v from '../views.js';
-import { add, big, find, must, patch, rwf, systemActor, type Rec } from './records.js';
+import { add, big, find, must, patch, rwf, systemActor, type Rec, R } from './records.js';
 import { day, leaseOf, lines, req, str, termsOf, unitOf } from './shared.js';
 import type { Register } from './types.js';
 

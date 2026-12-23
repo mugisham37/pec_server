@@ -1,11 +1,13 @@
 /** S18 sales pipeline and buyer funds (held for the seller: liability 2610, not PEC income). */
 import { Injectable } from '@nestjs/common';
-import { and, eq, gte, ilike, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, eq, gte, ilike, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import { transactions } from '../database/schema/finance.js';
 import { users } from '../database/schema/identity.js';
 import { commissions, dealPayments, deals, landlords } from '../database/schema/real-estate.js';
+import { rentalRecords } from '../database/schema/rentals.js';
+import { BillsService } from '../finance/bills/bills.service.js';
 import { addDays, daysBetween, kigaliDate, periodOf, at } from '../domain/dates.js';
 import { LEDGER } from '../finance/ledger/accounts.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
@@ -41,6 +43,8 @@ export function pipelineKpis(list: Deal[], asOf: string) {
   };
 }
 
+export const coAgentShare = (commission: bigint, pct: number) => (commission * BigInt(Math.round(pct * 100))) / 10_000n;
+
 @Injectable()
 export class DealsService {
   constructor(
@@ -50,7 +54,44 @@ export class DealsService {
     private readonly search: SearchService,
     private readonly numbering: NumberingService,
     private readonly ledger: LedgerService,
+    private readonly bills: BillsService,
   ) {}
+
+  /**
+   * Once a sale has earned its commission, each co-agent's share is booked as an approved bill: it comes off sale
+   * commission income and is owed to them until Finance pays it. Each co-agent is posted once.
+   */
+  async splitCommission(tx: Tx, dealRef: string) {
+    const [d] = await tx.select().from(deals).where(eq(deals.ref, dealRef));
+    if (!d) return;
+    const [fee] = await tx.select().from(commissions).where(and(eq(commissions.source, 'sale'), eq(commissions.sourceId, d.id)));
+    if (!fee) return;
+    const shares = await tx
+      .select()
+      .from(rentalRecords)
+      .where(and(eq(rentalRecords.kind, 'co-agents'), eq(rentalRecords.status, 'agreed'), sql`${rentalRecords.data}->>'dealRef' = ${dealRef}`))
+      .for('update');
+    const today = this.clock.today();
+    for (const share of shares) {
+      const amount = coAgentShare(fee.amount, Number(share.data.sharePct));
+      if (amount <= 0n) continue;
+      const bill = await this.bills.createApproved(tx, {
+        supplierName: share.data.name as string,
+        supplierRef: share.ref,
+        departmentId: DEPT,
+        ledgerCode: LEDGER.saleCommission,
+        description: `Co-agent share (${share.data.sharePct}%) – ${d.ref} ${d.title}`,
+        net: amount,
+        vat: 0n,
+        withholding: 0n,
+        billDate: today,
+        dueDate: addDays(today, 30),
+        sourceType: 'co-agent',
+        sourceId: share.id,
+      });
+      await tx.update(rentalRecords).set({ status: 'posted', amount, data: { ...share.data, billRef: bill!.ref }, version: share.version + 1 }).where(eq(rentalRecords.id, share.id));
+    }
+  }
 
   private async views(tx: Tx, list: Deal[]) {
     if (!list.length) return [];
@@ -70,12 +111,17 @@ export class DealsService {
       const where = and(
         query.stage ? eq(deals.stage, query.stage) : undefined,
         query.ownerId ? eq(deals.ownerId, query.ownerId) : undefined,
-        query.kind ? eq(deals.kind, query.kind) : undefined,
+        query.kind ? inArray(deals.kind, query.kind) : undefined,
+        query.board ? and(ne(deals.stage, 'withdrawn'), or(ne(deals.stage, 'completed'), gte(deals.closedAt, `${asOf.slice(0, 4)}-01-01`))) : undefined,
         needle ? or(ilike(deals.ref, needle), ilike(deals.title, needle), ilike(deals.buyer, needle), ilike(deals.seller, needle), ilike(deals.location, needle)) : undefined,
       );
       const found = await tx.select({ row: deals, id: deals.id, key: k.key }).from(deals).where(and(where, k.after)).orderBy(...k.orderBy).limit(query.limit + 1);
-      const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(deals).where(where);
       const page = k.page(found, query.limit);
+      const items = await this.views(tx, page.items.map((r) => r.row));
+      // Counts, column totals and KPIs come with the first page only.
+      if (query.cursor) return { nextCursor: page.nextCursor, items };
+      const value = sql<string>`coalesce(${deals.agreedPrice}, (${deals.offer}->>'amount')::bigint, ${deals.price})`;
+      const byStage = await tx.select({ stage: deals.stage, count: sql<number>`count(*)`.mapWith(Number), value: sql<string>`coalesce(sum(${value}), 0)` }).from(deals).where(where).groupBy(deals.stage);
       // Open deals plus this year's completions are all the KPIs list; the average is over every completion.
       const current = await tx
         .select()
@@ -85,7 +131,8 @@ export class DealsService {
         .select({ avg: sql<number | null>`avg(${deals.closedAt} - (${deals.createdAt} at time zone 'Africa/Kigali')::date)`.mapWith(Number) })
         .from(deals)
         .where(and(eq(deals.stage, 'completed'), isNotNull(deals.closedAt)));
-      return { nextCursor: page.nextCursor, total, items: await this.views(tx, page.items.map((r) => r.row)), kpis: { ...pipelineKpis(current, asOf), avgDaysToClose: avg } };
+      const stages = byStage.map((r) => ({ stage: r.stage, count: r.count, value: BigInt(r.value) }));
+      return { nextCursor: page.nextCursor, total: stages.reduce((n, r) => n + r.count, 0), items, stages, kpis: { ...pipelineKpis(current, asOf), avgDaysToClose: avg } };
     });
   }
 
@@ -168,6 +215,7 @@ export class DealsService {
           .returning();
         const { companyId: _, ...fee } = row!;
         commission = fee;
+        await this.splitCommission(tx, d.ref);
       }
       await this.audit.record({ action: 'update', entity: 'deal', entityId: d.id, entityRef: d.ref, summary: `Moved ${d.title} to ${v.STAGE_NAME[to]}`, diff: { stage: [d.stage, to] } });
       return { deal: out(next!), commission };

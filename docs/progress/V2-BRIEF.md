@@ -21,3 +21,6 @@ Rules for wave 2 agents:
 - Console navigation: add your business's new pages in the life-cycle order of plan §10.1 in src/components/shell (coordinate: only edit your business's section of the nav).
 - Finish with server `npx tsc --noEmit -p tsconfig.json` + `pnpm test` (your specs) and web `pnpm exec tsc --noEmit` + `pnpm lint` (0 errors). Don't commit. Don't read .env files.
 - Report in docs/progress/V2-<area>.md: built, endpoints, tables, screens, gaps.
+
+## Wave 3 (close every reported gap)
+Same rules as wave 2, plus: finish with server `npx tsc`, `pnpm test`, and web `pnpm exec tsc --noEmit`, `pnpm lint` (0 errors) AND `pnpm exec next build` (must pass; dynamic routes need generateStaticParams or `export const instant = false`, client hooks inside <Suspense>). Don't generate migrations; list schema changes. e2e files: each gets its own DB copy automatically (test/per-file-db.ts); run your e2e file with `pnpm test:e2e test/<file>` after I migrate — if you need it earlier, say so in the report.

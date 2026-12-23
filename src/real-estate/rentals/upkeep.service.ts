@@ -7,7 +7,6 @@ import { CommsService } from '../../comms/comms.service.js';
 import type { Env } from '../../config/env.js';
 import type { Tx } from '../../database/database.module.js';
 import { landlords, maintenanceTickets, properties } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { TxService } from '../../database/tx.service.js';
 import { addMonths } from '../../domain/dates.js';
 import { linkParty } from '../../parties/link.js';
@@ -16,7 +15,7 @@ import { Clock } from '../../shared/clock.js';
 import { AppError } from '../../shared/errors.js';
 import { MaintenanceService } from '../maintenance.service.js';
 import * as v from '../views.js';
-import { add, find, must, patch, rwf, systemActor, type Rec } from './records.js';
+import { add, find, must, patch, rwf, systemActor, type Rec, R } from './records.js';
 import { day, lines, one, phone, req, str } from './shared.js';
 import type { Register } from './types.js';
 

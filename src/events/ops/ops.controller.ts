@@ -12,9 +12,9 @@ import { TicketsService } from './tickets.service.js';
 const Id = () => Param('id', { schema: z.uuid() });
 const Slug = () => Param('slug', { schema: z.string().max(120) });
 const Code = (name = 'code') => Param(name, { schema: s.codeParam });
-const ticketAction = z.enum(['transfer', 'name-change', 'upgrade', 'refund']);
+const ticketAction = z.enum(['transfer', 'name-change', 'upgrade', 'exchange', 'refund']);
 const decideBody = z.object({ reason: z.string().max(500).optional() });
-const partnerBody = z.object({ name: z.string().max(120).optional(), reason: z.string().max(1000).optional(), note: z.string().max(1000).optional() });
+const partnerBody = z.object({ code: z.string().regex(/^\d{6}$/).optional().or(z.literal('').transform(() => undefined)),  name: z.string().max(120).optional(), reason: z.string().max(1000).optional(), note: z.string().max(1000).optional() });
 
 @Controller('event-ops')
 export class OpsController {
@@ -222,7 +222,7 @@ export class OpsAccountController {
 
   @AccountRoute()
   @Post('partner/contracts/:id/:verb')
-  contract(@Id() id: string, @Param('verb', { schema: z.enum(['sign', 'decline']) }) verb: 'sign' | 'decline', @Body({ schema: partnerBody }) body: z.output<typeof partnerBody>) {
+  contract(@Id() id: string, @Param('verb', { schema: z.enum(['sign', 'decline', 'send-code']) }) verb: 'sign' | 'decline' | 'send-code', @Body({ schema: partnerBody }) body: z.output<typeof partnerBody>) {
     return this.ops.partnerAct(id, verb, body);
   }
 
@@ -236,5 +236,36 @@ export class OpsAccountController {
   @Post('partner/deliverables/:id/complete')
   complete(@Id() id: string, @Body({ schema: partnerBody }) body: z.output<typeof partnerBody>) {
     return this.ops.partnerAct(id, 'complete', body);
+  }
+
+  @AccountRoute()
+  @Get('agent/allocations')
+  allocations() {
+    return this.ops.agentAllocations();
+  }
+
+  @AccountRoute()
+  @Get('agent/allocations/:id')
+  allocation(@Id() id: string) {
+    return this.ops.agentAllocations(id);
+  }
+
+  @AccountRoute()
+  @Post('agent/allocations/:id/sell')
+  @Idempotent()
+  agentSell(@Id() id: string, @Body({ schema: s.agentSaleBody }) body: z.output<typeof s.agentSaleBody>) {
+    return this.ops.agentSell(id, body);
+  }
+
+  @AccountRoute()
+  @Get('agent/sales')
+  agentSales() {
+    return this.ops.agentSales();
+  }
+
+  @AccountRoute()
+  @Get('agent/float')
+  agentFloat() {
+    return this.ops.agentFloat();
   }
 }

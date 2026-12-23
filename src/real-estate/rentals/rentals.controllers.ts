@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseInterceptors } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { PublicCompanyInterceptor } from '../../checkout/public-company.interceptor.js';
 import { AccountRoute, Can, CurrentUser, Public } from '../../shared/auth/decorators.js';
@@ -85,6 +86,13 @@ export class RentalsController {
     return this.rentals.list(kind, q);
   }
 
+  /** Download links for a record's photos and documents. */
+  @Get('rentals/:kind/:id/files')
+  @Can('real-estate', 'view')
+  files(@Param('kind', { schema: id }) kind: string, @Id() key: string) {
+    return this.rentals.files(kind, key);
+  }
+
   @Get('rentals/:kind/:id')
   @Can('real-estate', 'view')
   get(@Param('kind', { schema: id }) kind: string, @Id() key: string) {
@@ -127,6 +135,12 @@ export class PublicRentalsController {
   @Get('units/:id')
   unit(@Param('id', { schema: uuid }) key: string) {
     return this.market.publicUnit(key);
+  }
+
+  @Post('units/:id/uploads')
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  upload(@Param('id', { schema: uuid }) key: string, @Body({ schema: file }) body: z.output<typeof file>) {
+    return this.market.upload(key, body);
   }
 
   @Get('units/:id/viewing-slots')

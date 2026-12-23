@@ -10,6 +10,7 @@ import type { SessionUser } from '../shared/auth/session-user.js';
 import { AppError } from '../shared/errors.js';
 import { uuidv7 } from '../shared/ids.js';
 import { decodeCursor, toPage } from '../shared/pagination.js';
+import { PdfService } from '../shared/pdf/pdf.service.js';
 import { StorageService } from '../shared/storage/storage.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { FOLDER_OF, missingVariables, renderHtml } from './templates.rules.js';
@@ -23,6 +24,7 @@ export class TemplatesService {
     private readonly tx: TxService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly pdf: PdfService,
   ) {}
 
   list(q: z.output<typeof s.templatesQuery>) {
@@ -92,6 +94,7 @@ export class TemplatesService {
     return this.tx.withTx(async (tx) => {
       const document = await this.storage.createDocument(tx, upload, { name, folder: input.folder ?? FOLDER_OF[template.kind]!, tags: [template.kind], link: input.link });
       await this.audit.record({ action: 'create', entity: 'document', entityId: document!.id, entityRef: name, summary: `Generated ${name} from ${template.name}` });
+      await this.pdf.queue(tx, document!.id);
       const { storageKey: _, companyId: __, deletedAt: ___, ...view } = document!;
       return view as Omit<typeof documents.$inferSelect, 'storageKey' | 'companyId' | 'deletedAt'>;
     });

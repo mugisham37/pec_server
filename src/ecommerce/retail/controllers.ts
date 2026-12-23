@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Req, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Param, Post, Query, Req, UseInterceptors } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import type { IncomingMessage } from 'node:http';
@@ -8,6 +8,8 @@ import type { Env } from '../../config/env.js';
 import { Can, CurrentUser, Public } from '../../shared/auth/decorators.js';
 import type { SessionUser } from '../../shared/auth/session-user.js';
 import { AppError } from '../../shared/errors.js';
+import { offsetOf, toPage } from '../../shared/pagination.js';
+import { listQuery, type ListPage, type ListQuery } from './page.js';
 import { Idempotent } from '../../shared/idempotency/index.js';
 import { CatalogueService } from './catalogue.service.js';
 import { FulfilmentService, proofBody } from './fulfilment.service.js';
@@ -54,6 +56,7 @@ export class RetailController {
       counts: purchasing.counts,
       batches: purchasing.batches,
       serials: purchasing.serials,
+      settings: purchasing.settings,
       rfqs: purchasing.rfqs,
       'supplier-invoices': purchasing.invoices,
       'landed-costs': purchasing.landed,
@@ -142,9 +145,14 @@ export class RetailController {
 
   @Get(':section')
   @Can('ecommerce', 'view')
-  async list(@CurrentUser() me: SessionUser, @Param('section', { schema: key }) section: string) {
-    // shortcut: these lists are capped in their queries and not paged; page them when a list outgrows its cap.
-    return { items: await this.section(section).list(me), nextCursor: null };
+  async list(@CurrentUser() me: SessionUser, @Param('section', { schema: key }) section: string, @Query({ schema: listQuery }) q: ListQuery): Promise<ListPage> {
+    const rows = await this.section(section).list(me, q);
+    if (!Array.isArray(rows)) return rows;
+    // Setup and computed lists are short: search and slice in memory, with an offset cursor.
+    const needle = q.q?.toLowerCase();
+    const hit = needle ? rows.filter((r) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(needle))) : rows;
+    const from = offsetOf(q.cursor);
+    return { ...toPage(hit.slice(from, from + q.limit + 1), q.limit, () => from + q.limit), total: hit.length, sortable: [] };
   }
 
   @Post(':section')

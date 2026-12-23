@@ -35,6 +35,20 @@ export class MaintenanceController {
     return this.service.update(me, ref, body, ifMatch(match));
   }
 
+  @Get(':ref/photos')
+  @Can('real-estate', 'view')
+  photos(@Param('ref', { schema: s.ref }) ref: string) {
+    return this.service.photos(ref);
+  }
+
+  @Post(':ref/photos')
+  @HttpCode(200)
+  @Can('real-estate', 'edit')
+  @Idempotent()
+  addPhotos(@CurrentUser() me: SessionUser, @Param('ref', { schema: s.ref }) ref: string, @Body({ schema: s.photosSchema }) body: s.In<typeof s.photosSchema>) {
+    return this.service.addPhotos(me, ref, body.uploadKeys);
+  }
+
   @Post(':ref/undo')
   @HttpCode(200)
   @Can('real-estate', 'edit')

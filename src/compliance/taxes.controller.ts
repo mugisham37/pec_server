@@ -224,6 +224,12 @@ export class TaxesController {
     return this.payroll.payslip(period, lineId);
   }
 
+  @Get('payroll/:period/payslips/:lineId/pdf')
+  @Can('taxes', 'view')
+  payslipPdf(@Param('period', { schema: monthParam }) period: string, @Param('lineId', { schema: uuidParam }) lineId: string) {
+    return this.payroll.payslipPdf(period, lineId);
+  }
+
   @Post('payroll/:period/payslips/send')
   @HttpCode(200)
   @Idempotent()
@@ -244,6 +250,12 @@ export class TaxesController {
   @SignedIn()
   mySlip(@CurrentUser() me: SessionUser, @Param('period', { schema: monthParam }) period: string, @Param('lineId', { schema: uuidParam }) lineId: string) {
     return this.payroll.payslip(period, lineId, me.userId);
+  }
+
+  @Get('payroll/mine/:period/:lineId/pdf')
+  @SignedIn()
+  mySlipPdf(@CurrentUser() me: SessionUser, @Param('period', { schema: monthParam }) period: string, @Param('lineId', { schema: uuidParam }) lineId: string) {
+    return this.payroll.payslipPdf(period, lineId, me.userId);
   }
 
   @Put('payroll/employees/:userId/rssb')

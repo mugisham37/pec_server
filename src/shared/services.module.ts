@@ -32,6 +32,7 @@ import { EventStreamController } from './realtime/events.controller.js';
 import { RealtimeService } from './realtime/realtime.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchService } from './search/search.service.js';
+import { PdfService } from './pdf/pdf.service.js';
 import { StorageService } from './storage/storage.service.js';
 
 const shared = [
@@ -40,6 +41,7 @@ const shared = [
   DomainEventHandlers,
   NumberingService,
   StorageService,
+  PdfService,
   NotifyService,
   CommsProviders,
   CommsService,

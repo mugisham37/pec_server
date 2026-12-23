@@ -26,8 +26,8 @@ export const taxReturns = compliance.table(
 
 export const payrollLines = compliance.table(
   'payroll_lines',
-  { ...base(), period: text().notNull(), userId: uuid().notNull().references(() => users.id), departmentId: departmentEnum().notNull(), basic: money().notNull(), allowances: money().notNull().default(0n), rssbNumber: text(), /** Frozen when the run is posted. */ net: money(), paidAt: date() },
-  (t) => [...indexes(t), unique().on(t.companyId, t.period, t.userId)],
+  { ...base(), period: text().notNull(), /** Null for a casual worker without a sign-in; then `staffId` is set. */ userId: uuid().references(() => users.id), staffId: uuid(), departmentId: departmentEnum().notNull(), basic: money().notNull(), allowances: money().notNull().default(0n), rssbNumber: text(), /** Frozen when the run is posted. */ net: money(), paidAt: date() },
+  (t) => [...indexes(t), unique().on(t.companyId, t.period, t.userId), unique().on(t.companyId, t.period, t.staffId)],
 );
 
 export const whtCertificates = compliance.table(

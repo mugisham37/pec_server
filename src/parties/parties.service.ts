@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, eq, exists, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, exists, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Env } from '../config/env.js';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import {
-  consents, customers, dataRequests, landlords, leases, orders, otpCodes, parties, partyAccounts, partyAddresses, partyContacts, partyRoles, partySessions, suppliers, tenants, tickets, ticketSales,
+  consents, customers, dataRequests, documentLinks, documents, landlords, leases, messages, orders, otpCodes, partyPasskeys, paymentMethods, payouts, purchaseOrders, signatures, parties, partyAccounts, partyAddresses, partyContacts, partyRoles, partySessions, suppliers, tenants, tickets, ticketSales,
 } from '../database/schema/index.js';
 import { keyset, like } from '../real-estate/keyset.js';
 import { AuditService } from '../shared/audit/audit.service.js';
-import { blindIndex, decrypt } from '../shared/auth/secrets.js';
+import { blindIndex, decrypt, encrypt } from '../shared/auth/secrets.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
 import { SearchService } from '../shared/search/search.service.js';
@@ -168,10 +168,27 @@ export class PartyRecordsService {
         .where(eq(parties.id, id))
         .returning();
       await this.saveLists(tx, id, { contacts, addresses, consents: given });
+      await this.toRegisters(tx, p!);
       await this.index(tx, p!);
       await this.record(p!, 'update', `Edited ${p!.name}`, { before: { name: before.name, tin: before.tin } });
       return this.detail(tx, id);
     });
+  }
+
+  /**
+   * The old registers (tenants, customers, landlords, suppliers) repeat name, contacts and TIN: keep them in step.
+   * They have no edit screens of their own, so this one direction is the whole sync.
+   */
+  private async toRegisters(tx: Tx, p: Party) {
+    const phone = this.open(p.phoneEnc);
+    const email = this.open(p.emailEnc);
+    const own = { name: p.name, tin: p.tin, email, phoneEnc: p.phoneEnc, phoneBidx: p.phoneBidx };
+    await tx.update(tenants).set(own).where(eq(tenants.partyId, p.id));
+    await tx.update(customers).set(own).where(eq(customers.partyId, p.id));
+    const contact = { ...(phone && { phone }), ...(email && { email }) };
+    await tx.update(landlords).set({ name: p.name, tin: p.tin, contact }).where(eq(landlords.partyId, p.id));
+    // A supplier's TIN is required and unique: only ever replace it with another one.
+    await tx.update(suppliers).set({ name: p.name, contact, ...(p.tin && { tin: p.tin }) }).where(eq(suppliers.partyId, p.id));
   }
 
   setRole(id: string, role: PartyRole, status: 'active' | 'inactive') {
@@ -275,7 +292,7 @@ export class PartyRecordsService {
       const records: Record<string, Record<string, unknown>[]> = {};
       for (const { name, table } of await this.linked(tx, false)) {
         const { rows } = (await tx.execute(sql`select * from ${table} where party_id = ${id}`)) as unknown as { rows: Record<string, unknown>[] };
-        if (rows.length) records[name] = rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !/(_enc|_bidx)$|^company_id$/.test(k))));
+        if (rows.length) records[name] = rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !/(_enc|_bidx)$|^company_id$|^secret$/.test(k))));
       }
       const leaseRows = await tx.select().from(leases).where(inArray(leases.tenantId, tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.partyId, id))));
       const orderRows = await tx.select().from(orders).where(inArray(orders.customerId, tx.select({ id: customers.id }).from(customers).where(eq(customers.partyId, id))));
@@ -289,8 +306,8 @@ export class PartyRecordsService {
   }
 
   /**
-   * Erases personal details, keeps money records (amounts, refs, TIN of companies). Landlords and suppliers
-   * keep their name (tax records). The append-only audit log is not rewritten.
+   * Erases personal details, keeps money records (amounts, refs, TIN of companies). Landlords we paid and
+   * suppliers we ordered from keep their name (tax records). The append-only audit log is not rewritten.
    */
   anonymise(id: string, reason: string) {
     return this.tx.withTx(async (tx) => {
@@ -306,8 +323,23 @@ export class PartyRecordsService {
       const noPii = { phoneEnc: null, phoneBidx: null };
       await tx.update(tenants).set({ ...noPii, name: gone, email: null, idNumberEnc: null, idNumberBidx: null, ...(p.kind === 'person' && { tin: null }) }).where(eq(tenants.partyId, id));
       await tx.update(customers).set({ ...noPii, name: gone, email: null, address: '', ...(p.kind === 'person' && { tin: null }) }).where(eq(customers.partyId, id));
-      await tx.update(landlords).set({ contact: {} }).where(eq(landlords.partyId, id));
-      await tx.update(suppliers).set({ contact: {} }).where(eq(suppliers.partyId, id));
+      // Names on money records must be kept for tax (10 years); a landlord or supplier we never paid or ordered from is redacted too.
+      const landlordIds = (await tx.select({ id: landlords.id }).from(landlords).where(eq(landlords.partyId, id))).map((r) => r.id);
+      const supplierIds = (await tx.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.partyId, id))).map((r) => r.id);
+      const keepName =
+        (landlordIds.length > 0 && (await tx.select({ id: payouts.id }).from(payouts).where(inArray(payouts.landlordId, landlordIds)).limit(1)).length > 0) ||
+        (supplierIds.length > 0 && (await tx.select({ id: purchaseOrders.id }).from(purchaseOrders).where(inArray(purchaseOrders.supplierId, supplierIds)).limit(1)).length > 0);
+      await tx.update(landlords).set({ contact: {}, ...(!keepName && { name: gone }) }).where(eq(landlords.partyId, id));
+      await tx.update(suppliers).set({ contact: {}, ...(!keepName && { name: gone }) }).where(eq(suppliers.partyId, id));
+      // File names and unsigned signature requests can carry the name; signed papers stay as signed (their hash covers them).
+      const about = [id, ...tenantIds, ...customerIds, ...(keepName ? [] : [...landlordIds, ...supplierIds])];
+      const linked = tx.select({ id: documentLinks.documentId }).from(documentLinks).where(inArray(documentLinks.entityId, about));
+      await tx.update(documents).set({ name: sql`'Anonymised ' || right(${documents.id}::text, 8) || coalesce(substring(${documents.name} from '\\.[a-zA-Z0-9]+$'), '')`, tags: [] }).where(inArray(documents.id, linked));
+      await tx.update(signatures).set({ signerName: gone }).where(and(eq(signatures.signerPartyId, id), isNull(signatures.signedAt)));
+      await tx.update(messages).set({ to: null, subject: '', body: encrypt(this.key, gone) }).where(eq(messages.partyId, id));
+      await tx.delete(paymentMethods).where(eq(paymentMethods.partyId, id));
+      const accounts = tx.select({ id: partyAccounts.id }).from(partyAccounts).where(eq(partyAccounts.partyId, id));
+      await tx.delete(partyPasskeys).where(inArray(partyPasskeys.userId, accounts));
       const sales = tx.select({ id: ticketSales.id }).from(ticketSales).where(eq(ticketSales.partyId, id));
       await tx.update(tickets).set({ holder: gone }).where(inArray(tickets.saleId, sales));
       await tx.update(ticketSales).set({ buyerName: gone, buyerPhone: null, buyerEmail: null }).where(eq(ticketSales.partyId, id));
@@ -318,9 +350,8 @@ export class PartyRecordsService {
       await tx.update(consents).set({ granted: false, at: this.clock.now(), source: 'anonymise' }).where(eq(consents.partyId, id));
       await tx.update(dataRequests).set({ resultEnc: null }).where(eq(dataRequests.partyId, id));
       await this.endSessions(tx, id);
-      await tx.update(partyAccounts).set({ status: 'disabled' }).where(eq(partyAccounts.partyId, id));
+      await tx.update(partyAccounts).set({ status: 'disabled', passwordHash: null }).where(eq(partyAccounts.partyId, id));
       await tx.delete(otpCodes).where(eq(otpCodes.partyId, id));
-      const keepName = (await tx.select({ id: partyRoles.id }).from(partyRoles).where(and(eq(partyRoles.partyId, id), inArray(partyRoles.role, ['landlord', 'supplier']))).limit(1)).length > 0;
       await tx
         .update(parties)
         .set({ ...(!keepName && { name: gone }), ...(p.kind === 'person' && { tin: null }), ...noPii, emailEnc: null, emailBidx: null, nationalIdEnc: null, nationalIdBidx: null, status: 'anonymised', anonymisedAt: this.clock.now(), version: p.version + 1 })

@@ -29,7 +29,8 @@ export class FlutterwaveProvider implements PaymentProvider {
   async status(providerRef: string): Promise<ProviderResult> {
     const t = await this.find(providerRef);
     const status = t?.status === 'successful' ? 'succeeded' : t?.status === 'failed' ? 'failed' : 'pending';
-    return { providerRef, status, fee: t?.app_fee ? BigInt(Math.round(t.app_fee)) : undefined, reason: t?.processor_response };
+    const card = status === 'succeeded' && t?.card?.token ? { token: String(t.card.token), last4: String(t.card.last_4digits ?? ''), brand: t.card.type ? String(t.card.type) : undefined } : undefined;
+    return { providerRef, status, fee: t?.app_fee ? BigInt(Math.round(t.app_fee)) : undefined, reason: t?.processor_response, card };
   }
 
   async refund(r: RefundRequest): Promise<ProviderResult> {

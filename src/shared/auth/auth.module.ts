@@ -22,6 +22,8 @@ import { SessionAuth } from './session-auth.js';
           trustedOrigins: [...new Set([config.get('APP_ORIGIN', { infer: true }), ...config.get('CORS_ORIGINS', { infer: true })])],
           metadata: (req) => ({ ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) }),
         },
+        // Passkeys are offered to party accounts only (parties/account/security.service.ts).
+        passkey: { rpId: new URL(config.get('SITE_ORIGIN', { infer: true })).hostname, rpName: 'PEC', origins: [config.get('SITE_ORIGIN', { infer: true })] },
         mfa: { issuer: 'PEC', pendingTtl: '5m', recoveryCodes: 10, encryption: { keys: [config.get('PII_KEY', { infer: true })] } },
       }),
     }),

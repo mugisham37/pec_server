@@ -1,6 +1,6 @@
 import { Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { CommsService } from '../../comms/comms.service.js';
 import type { Env } from '../../config/env.js';
@@ -31,14 +31,15 @@ import { parseScan, qrToken, ticketCode } from '../events.rules.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
 import { KINDS, type gateBody, type ticketActionBody, type answerBody, type notifyBody } from './kinds.js';
 import { OpsService, type Rec } from './ops.service.js';
-import { availableOf, policyOf, priceNow, typeMeta } from './policy.js';
+import { assertUnseated, availableOf, policyOf, priceNow, typeMeta } from './policy.js';
 import { googlePass, pkpass, type PassInfo } from './wallet.js';
 
 type Ticket = typeof tickets.$inferSelect;
 type Sale = typeof ticketSales.$inferSelect;
 type Owned = { ticket: Ticket; sale: Sale; ev: EventRow };
 type Change = z.output<typeof ticketActionBody>;
-type Action = 'transfer' | 'name-change' | 'upgrade' | 'refund';
+type Action = 'transfer' | 'name-change' | 'upgrade' | 'exchange' | 'refund';
+type Type = typeof ticketTypes.$inferSelect;
 
 /** Money and provider rules were checked when the intent was made; the buyer is acting on their own ticket. */
 const systemUser = (id: string) => ({ userId: id, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true }) as unknown as SessionUser;
@@ -153,15 +154,19 @@ export class TicketsService implements OnModuleInit {
       .where(and(eq(eventRecords.kind, 'request'), inArray(eventRecords.status, ['pending', 'awaiting-payment']), sql`${eventRecords.data}->>'ticketId' = ${o.ticket.id}`));
     if (open) throw new AppError('conflict', 'This ticket already has a request waiting.');
     const { type, status, amount, partyId, ...rest } = values;
-    return this.ops.insert(tx, { eventId: o.ev.id, kind: 'request', title: `${type === 'upgrade' ? 'Upgrade' : 'Refund'} ${o.ticket.code}`, status, partyId, amount: amount ?? 0n, data: { ticketId: o.ticket.id, type, ...rest } });
+    return this.ops.insert(tx, { eventId: o.ev.id, kind: 'request', title: `${type[0]!.toUpperCase()}${type.slice(1)} ${o.ticket.code}`, status, partyId, amount: amount ?? 0n, data: { ticketId: o.ticket.id, type, ...rest } });
   }
 
-  async requestRefund(tx: Tx, o: Owned, input: Change, partyId: string | null) {
-    this.assertUsable(o);
+  private async assertRefundable(tx: Tx, o: Owned) {
     const policy = await policyOf(tx, o.ev.id);
     const hours = (o.ev.checkout as { refundsUntilHours?: number } | null)?.refundsUntilHours;
     const until = o.ev.startsAt.getTime() - (hours ?? 0) * 3_600_000;
     if (!policy.refunds || hours === undefined || this.clock.now().getTime() > until) throw new AppError('conflict', 'Refunds are closed for this event.');
+  }
+
+  async requestRefund(tx: Tx, o: Owned, input: Change, partyId: string | null) {
+    this.assertUsable(o);
+    await this.assertRefundable(tx, o);
     await this.request(tx, o, { type: 'refund', status: 'pending', amount: o.sale.total / BigInt(o.sale.qty), reason: input.reason, partyId });
     return { status: 'pending' as const };
   }
@@ -180,11 +185,67 @@ export class TicketsService implements OnModuleInit {
       await this.move(tx, o, type.id, 0n);
       return { status: 'done' as const };
     }
+    return this.collect(tx, o, 'upgrade', type.id, diff, partyId);
+  }
+
+  /** The dearer ticket is paid for first; the move happens when the money arrives. */
+  private async collect(tx: Tx, o: Owned, type: 'upgrade' | 'exchange', ticketTypeId: string, diff: bigint, partyId: string | null) {
     if (!this.payments) throw new AppError('conflict', 'Payments are not available.');
-    const rec = await this.request(tx, o, { type: 'upgrade', status: 'awaiting-payment', amount: diff, ticketTypeId: type.id, partyId });
+    const rec = await this.request(tx, o, { type, status: 'awaiting-payment', amount: diff, ticketTypeId, partyId });
     const intent = await this.payments.createIntent(systemUser(rec.id), { purpose: 'ticket-upgrade', subject: { type: 'event-record', id: rec.id }, method: 'momo', phone: o.sale.buyerPhone ?? undefined });
     await this.ops.set(tx, rec, { data: { ...rec.data, paymentId: intent.id } });
     return { status: 'awaiting-payment' as const, paymentId: intent.id, amount: diff };
+  }
+
+  /** A ticket type of another event, checked and priced, with that event locked. */
+  private async target(tx: Tx, o: Owned, ticketTypeId: string): Promise<{ type: Type; ev: EventRow; price: bigint }> {
+    const [type] = await tx.select().from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId));
+    if (!type || type.eventId === o.ticket.eventId) throw new AppError('invalid', 'Choose a ticket of another event.');
+    const ev = await this.repo.event(tx, { id: type.eventId }, true);
+    const today = this.clock.today();
+    if (ev.status !== 'on-sale' || ev.endsAt <= this.clock.now() || type.paused || type.inviteOnly || today < type.salesStart || today > type.salesEnd) throw new AppError('conflict', 'That ticket is not on sale.');
+    if ((await typeMeta(tx, type.id)).admits !== (await typeMeta(tx, o.ticket.ticketTypeId)).admits) throw new AppError('conflict', 'Bundles and single tickets cannot be swapped.');
+    await assertUnseated(tx, ev.id, type.name);
+    if ((await availableOf(tx, type, this.clock.now())) < 1) throw new AppError('conflict', `${type.name} is sold out.`);
+    return { type, ev, price: (await priceNow(tx, type, 1, today)) + (await policyOf(tx, ev.id)).bookingFee };
+  }
+
+  /**
+   * To another event: what was paid is credited. Dearer is paid first; cheaper pays the difference back,
+   * after staff approval when the buyer asks (under the refund rules).
+   */
+  async exchange(tx: Tx, o: Owned, input: Change, partyId: string | null, byStaff: boolean) {
+    this.assertUsable(o);
+    if (!input.exchangeTo) throw new AppError('invalid', 'Choose the ticket to exchange for.');
+    const { type, price } = await this.target(tx, o, input.exchangeTo);
+    const diff = price - o.sale.total / BigInt(o.sale.qty);
+    if (diff > 0n) return this.collect(tx, o, 'exchange', type.id, diff, partyId);
+    if (diff < 0n && !byStaff) {
+      await this.assertRefundable(tx, o);
+      await this.request(tx, o, { type: 'exchange', status: 'pending', amount: -diff, ticketTypeId: type.id, reason: input.reason, partyId });
+      return { status: 'pending' as const };
+    }
+    await this.swap(tx, o, type, diff);
+    return { status: 'done' as const };
+  }
+
+  /** Moves one ticket (or bundle) to the other event; `diff` < 0 is money owed back, > 0 money just received. */
+  private async swap(tx: Tx, o: Owned, type: Type, diff: bigint) {
+    const sale = await this.detach(tx, o);
+    if (diff < 0n) {
+      const owed = { ...sale, total: -diff };
+      if (!(await this.sendMoneyBack(tx, owed, 'Exchanged for a cheaper ticket')))
+        await this.box.move(tx, { accountId: await this.box.accountId(tx, sale.method, sale.accountId), amount: -diff, direction: 'out', method: sale.method, counterparty: sale.buyerName, ledgerCode: LEDGER.salesReturns, vat: true, memo: `Exchange difference ${sale.ref}`, source: { type: 'ticket-refund', id: sale.id, ref: sale.ref } });
+    }
+    const [next] = await tx.update(ticketSales).set({ eventId: type.eventId, ticketTypeId: type.id, total: sale.total + diff, version: sale.version + 1 }).where(eq(ticketSales.id, sale.id)).returning();
+    const ev = await this.repo.event(tx, { id: type.eventId });
+    // New codes: the old QR must not open either event.
+    for (const t of await tx.select().from(tickets).where(eq(tickets.saleId, sale.id)))
+      await tx.update(tickets).set({ eventId: ev.id, ticketTypeId: type.id, code: ticketCode(ev.name), version: t.version + 1 }).where(eq(tickets.id, t.id));
+    await this.log(o.ticket, `Exchanged ${o.ticket.code} for ${type.name} at ${ev.name}`);
+    await this.box.sendTickets(tx, ev, next!.orderRef ?? next!.ref, (await tx.select({ code: tickets.code }).from(tickets).where(eq(tickets.saleId, sale.id))).map((t) => t.code), { sms: !!next!.buyerPhone, email: !!next!.buyerEmail });
+    await this.tellWaiting(tx, o.ev);
+    return next!;
   }
 
   private async move(tx: Tx, o: Owned, ticketTypeId: string, extra: bigint) {
@@ -199,11 +260,12 @@ export class TicketsService implements OnModuleInit {
   private async upgradePaid(tx: Tx, intent: Intent, b: Booking) {
     const rec = await this.ops.get(tx, intent.subjectId!, true);
     if (rec.status !== 'awaiting-payment') throw new AppError('conflict', `This change is ${rec.status}.`);
-    const d = rec.data as { ticketId: string; ticketTypeId: string };
+    const d = rec.data as { ticketId: string; ticketTypeId: string; type: Action };
     const o = await this.lock(tx, { id: d.ticketId });
     this.assertUsable(o);
-    const sale = await this.move(tx, o, d.ticketTypeId, intent.amount);
-    await this.box.move(tx, { method: b.method, counterparty: sale.buyerName, reference: b.reference, accountId: b.accountId, amount: intent.amount, direction: 'in', ledgerCode: LEDGER.tickets, vat: true, memo: `Upgrade ${sale.ref} – ${o.ev.name}`, source: { type: 'ticket-sale', id: sale.id, ref: sale.ref } });
+    // Sold out since the request: the money stays in suspense for a refund.
+    const sale = d.type === 'exchange' ? await this.swap(tx, o, (await this.target(tx, o, d.ticketTypeId)).type, intent.amount) : await this.move(tx, o, d.ticketTypeId, intent.amount);
+    await this.box.move(tx, { method: b.method, counterparty: sale.buyerName, reference: b.reference, accountId: b.accountId, amount: intent.amount, direction: 'in', ledgerCode: LEDGER.tickets, vat: true, memo: `${d.type === 'exchange' ? 'Exchange' : 'Upgrade'} ${sale.ref} – ${o.ev.name}`, source: { type: 'ticket-sale', id: sale.id, ref: sale.ref } });
     await this.ops.set(tx, rec, { status: 'done' });
   }
 
@@ -215,7 +277,10 @@ export class TicketsService implements OnModuleInit {
     const [intent] = await tx.select().from(paymentIntents).where(eq(paymentIntents.id, order.intentId));
     if (intent?.status !== 'succeeded' || !intent.providerRef || !['momo', 'airtel', 'card'].includes(intent.method)) return false;
     // Airtel only returns a whole payment.
-    if (intent.method === 'airtel' && sale.total !== intent.amount) return false;
+    if (sale.total > intent.amount || (intent.method === 'airtel' && sale.total !== intent.amount)) return false;
+    // The provider takes one refund per payment at a time.
+    const [open] = await tx.select({ id: paymentIntents.id }).from(paymentIntents).where(and(eq(paymentIntents.purpose, 'refund'), eq(paymentIntents.subjectId, intent.id), inArray(paymentIntents.status, ['created', 'pending'])));
+    if (open) throw new AppError('conflict', 'An earlier refund on this order is still on its way. Try again when it has gone through.');
     await this.payments.refund(systemUser(sale.id), intent.id, { amount: sale.total, reason } as Parameters<PaymentsService['refund']>[2]);
     return true;
   }
@@ -250,6 +315,8 @@ export class TicketsService implements OnModuleInit {
           return this.rename(tx, o, input);
         case 'upgrade':
           return this.upgrade(tx, o, input, o.sale.partyId);
+        case 'exchange':
+          return this.exchange(tx, o, input, o.sale.partyId, true);
         case 'refund':
           assertOpen(o.ev);
           await this.refundTicket(tx, o, input.reason ?? 'Refunded at the desk');
@@ -264,9 +331,18 @@ export class TicketsService implements OnModuleInit {
       const rec = await this.ops.get(tx, id, true);
       const step = KINDS.request.actions![approve ? 'approve' : 'reject']!;
       if (rec.kind !== 'request' || !step.from.includes(rec.status)) throw new AppError('conflict', `This request is ${rec.status}.`);
-      if (approve) await this.refundTicket(tx, await this.lock(tx, { id: rec.data.ticketId as string }), (rec.data.reason as string) || 'Refund approved');
+      if (approve) {
+        const o = await this.lock(tx, { id: rec.data.ticketId as string });
+        if (rec.data.type === 'exchange') {
+          this.assertUsable(o);
+          const { type, price } = await this.target(tx, o, rec.data.ticketTypeId as string);
+          const diff = price - o.sale.total / BigInt(o.sale.qty);
+          if (diff > 0n) throw new AppError('conflict', 'The price went up since they asked. Reject this and let them choose again.');
+          await this.swap(tx, o, type, diff);
+        } else await this.refundTicket(tx, o, (rec.data.reason as string) || 'Refund approved');
+      }
       const next = await this.ops.set(tx, rec, { status: step.to, data: { ...rec.data, decision: reason } });
-      if (rec.partyId) await this.comms.send('event.changed', { partyId: rec.partyId }, { event: rec.title, body: approve ? 'Your refund was approved.' : `Your request was declined. ${reason ?? ''}` }, { type: 'event', id: rec.eventId! });
+      if (rec.partyId) await this.comms.send('event.changed', { partyId: rec.partyId }, { event: rec.title, body: approve ? `Your ${String(rec.data.type)} was approved.` : `Your request was declined. ${reason ?? ''}` }, { type: 'event', id: rec.eventId! });
       return clean(next);
     });
   }
@@ -425,15 +501,20 @@ export class TicketsService implements OnModuleInit {
     });
   }
 
-  wallet(code: string, kind: 'apple' | 'google') {
-    return this.tx.withTx(async (tx) => {
+  async wallet(code: string, kind: 'apple' | 'google') {
+    const p = await this.tx.withTx(async (tx) => {
       const p = await this.passInfo(tx, code);
       if (p.status !== 'valid') throw new AppError('conflict', `This ticket is ${p.status}.`);
-      if (kind === 'apple') return { file: pkpass(p.info) };
-      const get = (k: 'GOOGLE_WALLET_ISSUER_ID' | 'GOOGLE_WALLET_EMAIL' | 'GOOGLE_WALLET_PRIVATE_KEY') => this.config.get(k, { infer: true });
-      const [issuerId, email, privateKey] = [get('GOOGLE_WALLET_ISSUER_ID'), get('GOOGLE_WALLET_EMAIL'), get('GOOGLE_WALLET_PRIVATE_KEY')];
-      return { json: googlePass(p.info, issuerId && email && privateKey ? { issuerId, email, privateKey: privateKey.replaceAll('\\n', '\n') } : undefined) };
+      return p;
     });
+    // Signing runs openssl: not inside the transaction.
+    const get = (k: `APPLE_WALLET_${'CERT' | 'KEY' | 'WWDR' | 'PASS_TYPE' | 'TEAM'}` | `GOOGLE_WALLET_${'ISSUER_ID' | 'EMAIL' | 'PRIVATE_KEY'}`) => this.config.get(k, { infer: true })?.replaceAll('\\n', '\n');
+    if (kind === 'apple') {
+      const [cert, key, wwdr, passType, team] = [get('APPLE_WALLET_CERT'), get('APPLE_WALLET_KEY'), get('APPLE_WALLET_WWDR'), get('APPLE_WALLET_PASS_TYPE'), get('APPLE_WALLET_TEAM')];
+      return { file: await pkpass(p.info, cert && key && wwdr && passType && team ? { cert, key, wwdr, passType, team } : undefined) };
+    }
+    const [issuerId, email, privateKey] = [get('GOOGLE_WALLET_ISSUER_ID'), get('GOOGLE_WALLET_EMAIL'), get('GOOGLE_WALLET_PRIVATE_KEY')];
+    return { json: googlePass(p.info, issuerId && email && privateKey ? { issuerId, email, privateKey } : undefined) };
   }
 
   /** Tickets of a checkout order, for the confirmation page (the token is the buyer's secret). */
@@ -522,7 +603,20 @@ export class TicketsService implements OnModuleInit {
       // The account screen fills its "Upgrade to" list from this.
       const [t] = await tx.select().from(tickets).where(eq(tickets.id, id));
       const types = await tx.select().from(ticketTypes).where(and(eq(ticketTypes.eventId, t!.eventId), ne(ticketTypes.id, t!.ticketTypeId), eq(ticketTypes.paused, false), eq(ticketTypes.inviteOnly, false)));
-      return { ...rows[0], options: { ticketTypeId: types.map((x) => ({ value: x.id, label: `${x.name} (${x.price} RWF)` })) } };
+      const others = await tx
+        .select({ id: ticketTypes.id, name: ticketTypes.name, price: ticketTypes.price, event: events.name })
+        .from(ticketTypes)
+        .innerJoin(events, eq(events.id, ticketTypes.eventId))
+        .where(and(ne(events.id, t!.eventId), eq(events.status, 'on-sale'), gte(events.endsAt, this.clock.now()), eq(ticketTypes.paused, false), eq(ticketTypes.inviteOnly, false)))
+        .orderBy(asc(events.startsAt))
+        .limit(100);
+      return {
+        ...rows[0],
+        options: {
+          ticketTypeId: types.map((x) => ({ value: x.id, label: `${x.name} (${x.price} RWF)` })),
+          exchangeTo: others.map((x) => ({ value: x.id, label: `${x.event} – ${x.name} (${x.price} RWF)` })),
+        },
+      };
     });
   }
 
@@ -537,7 +631,7 @@ export class TicketsService implements OnModuleInit {
       if (action === 'upgrade') return this.upgrade(tx, o, input, partyId);
       // Money goes back to whoever paid, so only they may ask.
       if (o.sale.partyId !== partyId) throw new AppError('forbidden', 'Only the person who bought the ticket can ask for a refund.');
-      return this.requestRefund(tx, o, input, partyId);
+      return action === 'exchange' ? this.exchange(tx, o, input, partyId, false) : this.requestRefund(tx, o, input, partyId);
     });
   }
 

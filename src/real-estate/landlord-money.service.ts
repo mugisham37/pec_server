@@ -89,7 +89,7 @@ export class LandlordMoneyService implements OnModuleInit {
     const k = keyset(query, { name: landlords.name, createdAt: landlords.createdAt }, 'name', landlords.id);
     const where = query.q ? ilike(landlords.name, like(query.q)) : undefined;
     const found = await tx.select({ id: landlords.id, key: k.key }).from(landlords).where(and(where, k.after)).orderBy(...k.orderBy).limit(query.limit + 1);
-    const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(landlords).where(where);
+    const total = query.cursor ? undefined : (await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(landlords).where(where))[0]!.total;
     const page = k.page(found, query.limit);
     const ids = page.items.map((r) => r.id);
     const book = await this.books.load(tx, { landlordIds: ids });

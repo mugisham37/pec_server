@@ -1,9 +1,9 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
-import { payrollLines } from '../database/schema/compliance.js';
+import { payrollLines, staffRecords } from '../database/schema/compliance.js';
 import { users } from '../database/schema/identity.js';
-import { customers, orders } from '../database/schema/ecommerce.js';
+import { customers, orders, returns } from '../database/schema/ecommerce.js';
 import { ticketSales } from '../database/schema/events.js';
 import { requisitions } from '../database/schema/operations.js';
 import { paymentIntents } from '../database/schema/payments.js';
@@ -28,6 +28,12 @@ import * as v from '../real-estate/views.js';
 import { assertCan, type SessionUser } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
+import { TxService } from '../database/tx.service.js';
+import '../ecommerce/ecommerce.events.js';
+import { NotifyService } from '../shared/notify/notify.service.js';
+import { DomainEventHandlers } from '../shared/outbox/events.js';
+import { CompanyContext } from '../shared/tenancy.js';
+import { PaymentsService } from './payments.service.js';
 import { PaymentPurposeRegistry, type Booking, type Described, type Intent, type Subject, type Wanted } from './purpose.js';
 
 function one<T>(rows: T[], what: string): T {
@@ -58,9 +64,16 @@ export class PurposeHandlers implements OnModuleInit {
     private readonly boxOffice: BoxOfficeService,
     private readonly requisitionsService: RequisitionsService,
     private readonly requisitionsRepo: RequisitionsRepository,
+    private readonly events: DomainEventHandlers,
+    private readonly payments: PaymentsService,
+    private readonly notify: NotifyService,
+    private readonly tx: TxService,
   ) {}
 
   onModuleInit() {
+    // Money the shop owes back to a buyer (returns, cancelled orders) goes out as a payout intent, so late failures are seen.
+    this.events.on('shop.payout', 'shop-payout', (p) => this.shopPayout(p));
+
     this.registry.register({
       purposes: ['rent-invoice', 'deposit'],
       authorize: (user) => assertRe(user, 'create'),
@@ -103,13 +116,28 @@ export class PurposeHandlers implements OnModuleInit {
       purposes: ['payout'],
       authorize: (user) => assertCan(user, 'transactions', 'create'),
       describe: (tx, subject, wanted, user) =>
-        subject.type === 'requisition' ? this.describeRequisition(tx, subject, wanted, user) : subject.type === 'payroll-line' ? this.describeSalary(tx, subject, wanted) : this.describePayout(tx, subject, wanted),
+        subject.type === 'return' || subject.type === 'order-refund'
+          ? this.describeShopRefund(tx, subject, wanted)
+          : subject.type === 'requisition' ? this.describeRequisition(tx, subject, wanted, user) : subject.type === 'payroll-line' ? this.describeSalary(tx, subject, wanted) : this.describePayout(tx, subject, wanted),
       apply: async (tx, intent, actor, b) => {
+        // The return or cancellation already booked the money out.
+        if (intent.subjectType === 'return' || intent.subjectType === 'order-refund') return;
         if (intent.subjectType === 'payroll-line') return this.bookSalary(tx, intent, b);
         if (intent.subjectType === 'payout') return this.landlordMoney.payPayout(intent.subjectId!, b.accountId);
         const r = one(await tx.select({ ref: requisitions.ref }).from(requisitions).where(eq(requisitions.id, intent.subjectId!)), 'Request');
         const method = b.method === 'airtel' ? 'momo' : b.method === 'card' ? 'bank' : b.method;
         return this.requisitionsService.pay(actor, r.ref, { accountId: b.accountId, method, date: this.clock.today(), reference: b.reference });
+      },
+      failed: async (tx, intent) => {
+        if ((intent.subjectType !== 'return' && intent.subjectType !== 'order-refund') || !intent.createdBy) return;
+        await this.notify.notify(tx, {
+          userIds: [intent.createdBy],
+          type: 'system',
+          module: 'ecommerce',
+          title: `${intent.metadata.label} failed`,
+          body: `The ${intent.method} payout of ${intent.amount} RWF was refused. Try it again, or pay by bank or cash.`,
+          href: '/ecommerce/returns',
+        });
       },
     });
 
@@ -129,6 +157,41 @@ export class PurposeHandlers implements OnModuleInit {
       },
       apply: (tx, intent, _actor, b) => this.bookRefund(tx, intent, b),
     });
+  }
+
+  private async describeShopRefund(tx: Tx, subject: Subject, wanted: Wanted): Promise<Described> {
+    const phone = wanted.phone;
+    if (subject.type === 'return') {
+      const r = one(await tx.select().from(returns).where(eq(returns.id, id(subject))), 'Return');
+      return { amount: exact(wanted, r.refundAmount), direction: 'out', phone, label: `Refund ${r.ref}` };
+    }
+    const order = one(await tx.select({ ref: orders.ref }).from(orders).where(eq(orders.id, id(subject))), 'Order');
+    if (wanted.amount === undefined) throw new AppError('invalid', 'Say how much to pay back.');
+    return { amount: wanted.amount, direction: 'out', phone, label: `Refund of order ${order.ref}` };
+  }
+
+  private async shopPayout(p: { provider: 'momo' | 'airtel'; phone: string; amount: string; reference: string; notifyUserId: string }) {
+    const subject = await this.tx.withTx(async (tx) => {
+      const [r] = await tx.select({ id: returns.id }).from(returns).where(eq(returns.ref, p.reference));
+      if (r) return { type: 'return', id: r.id };
+      const [o] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.ref, p.reference.replace(/-refund$/, '')));
+      return o && { type: 'order-refund', id: o.id };
+    });
+    if (!subject) return;
+    const { companyId } = CompanyContext.require();
+    // Authorised when the refund was approved; the worker only sends it.
+    const actor = { userId: p.notifyUserId, companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null, mfa: true } as unknown as SessionUser;
+    await CompanyContext.run({ companyId, userId: p.notifyUserId }, () =>
+      this.tx.withTx(async () => {
+        try {
+          const intent = await this.payments.createIntent(actor, { purpose: 'payout', subject, method: p.provider, phone: p.phone, amount: BigInt(p.amount) });
+          await this.payments.start(intent.id);
+        } catch (e) {
+          // Delivered twice: the first delivery made the payment.
+          if (!(e instanceof AppError && e.message === 'A payment for this already exists.')) throw e;
+        }
+      }),
+    );
   }
 
   private async lease(tx: Tx, subject: Subject) {
@@ -154,7 +217,9 @@ export class PurposeHandlers implements OnModuleInit {
     const l = one(await tx.select().from(payrollLines).where(eq(payrollLines.id, id(subject))), 'Payslip');
     if (!l.net) throw new AppError('conflict', 'Post the payroll run first.');
     if (l.paidAt) throw new AppError('conflict', 'This salary was already paid.');
-    const [person] = await tx.select({ name: users.name }).from(users).where(eq(users.id, l.userId));
+    const [person] = l.userId
+      ? await tx.select({ name: users.name }).from(users).where(eq(users.id, l.userId))
+      : await tx.select({ name: staffRecords.name }).from(staffRecords).where(eq(staffRecords.id, l.staffId!));
     return { amount: exact(wanted, l.net), direction: 'out', phone: wanted.phone, name: person?.name, label: `Salary ${l.period} · ${person?.name ?? ''}` };
   }
 
@@ -182,7 +247,8 @@ export class PurposeHandlers implements OnModuleInit {
     if (wallet && p.method !== 'momo') throw new AppError('invalid', 'This payout was approved as a bank transfer.');
     const landlord = one(await tx.select().from(landlords).where(eq(landlords.id, p.landlordId)), 'Landlord');
     const onFile = (landlord.contact as { phone?: string }).phone;
-    return { amount: exact(wanted, p.net), direction: 'out', partyId: landlord.partyId, phone: onFile ?? wanted.phone, name: landlord.name, label: `Payout ${p.ref}` };
+    // A typed number never overrides the one on file; a saved method of the landlord does.
+    return { amount: exact(wanted, p.net), direction: 'out', partyId: landlord.partyId, phone: wanted.savedPhone ? wanted.phone : (onFile ?? wanted.phone), name: landlord.name, label: `Payout ${p.ref}` };
   }
 
   private async describeRequisition(tx: Tx, subject: Subject, wanted: Wanted, user: SessionUser): Promise<Described> {

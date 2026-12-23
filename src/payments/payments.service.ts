@@ -5,7 +5,9 @@ import { z } from 'zod';
 import type { Env } from '../config/env.js';
 import type { Tx } from '../database/database.module.js';
 import { accounts } from '../database/schema/finance.js';
+import { requisitions } from '../database/schema/operations.js';
 import { paymentAttempts, paymentIntents, providerEvents, refunds, type IntentMetadata } from '../database/schema/payments.js';
+import { landlords, payouts } from '../database/schema/real-estate.js';
 import { TxService } from '../database/tx.service.js';
 import type { PaymentMethod } from '../domain/common.js';
 import { accountFor } from '../finance/finance.shared.js';
@@ -23,6 +25,7 @@ import { DomainEventHandlers } from '../shared/outbox/events.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { decodeCursor, toPage } from '../shared/pagination.js';
 import { CompanyContext } from '../shared/tenancy.js';
+import { PaymentMethodsService } from './methods.service.js';
 import './payment.events.js';
 import { assertMove, EXPIRY_MS, MAX_POLLS, pollDelayMs, providerOf, type IntentStatus } from './payments.rules.js';
 import type * as s from './payments.schemas.js';
@@ -34,6 +37,8 @@ type NewIntent = {
   method: Intent['method'];
   amount?: bigint;
   phone?: string;
+  /** `phone` came from the payee's saved method, not from whoever is paying. */
+  savedPhone?: boolean;
   email?: string;
   accountId?: string;
   metadata?: IntentMetadata;
@@ -62,6 +67,7 @@ export class PaymentsService implements OnModuleInit {
     private readonly providers: ProviderRegistry,
     private readonly purposes: PaymentPurposeRegistry,
     private readonly config: ConfigService<Env, true>,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   onModuleInit() {
@@ -131,7 +137,7 @@ export class PaymentsService implements OnModuleInit {
     const handler = this.purposes.get(input.purpose);
     handler.authorize(user);
     return this.tx.withTx(async (tx) => {
-      const d = await handler.describe(tx, input.subject, { amount: input.amount, method: input.method, phone: input.phone }, user);
+      const d = await handler.describe(tx, input.subject, { amount: input.amount, method: input.method, phone: input.phone, savedPhone: input.savedPhone }, user);
       if (d.amount <= 0n) throw new AppError('invalid', 'Amount must be greater than 0.');
       if (d.direction === 'out' && input.subject.id && input.purpose !== 'refund') {
         const [done] = await tx
@@ -242,6 +248,10 @@ export class PaymentsService implements OnModuleInit {
   private async settle(tx: Tx, attempt: Attempt, result: ProviderResult): Promise<IntentStatus> {
     if (result.status === 'pending') return (await this.find(tx, attempt.intentId)).status;
     if (result.status === 'succeeded') {
+      if (result.card) {
+        const intent = await this.find(tx, attempt.intentId);
+        if (intent.metadata.saveCard && intent.partyId) await this.methods.save(intent.partyId, { kind: 'card', value: result.card.token, last4: result.card.last4, label: result.card.brand });
+      }
       const row = await this.markSucceeded(attempt.intentId, { providerRef: result.providerRef, attemptId: attempt.id, fee: result.fee });
       await tx.update(paymentAttempts).set({ status: 'succeeded', providerRef: result.providerRef }).where(eq(paymentAttempts.id, attempt.id));
       return row.status;
@@ -258,6 +268,7 @@ export class PaymentsService implements OnModuleInit {
     await tx.update(paymentIntents).set({ status, applyError: reason?.slice(0, 300) ?? null }).where(eq(paymentIntents.id, intentId));
     await tx.update(refunds).set({ status }).where(eq(refunds.refundIntentId, intentId));
     await this.record('update', intent, `Payment ${status}${reason ? `: ${reason}` : ''}`);
+    if (status === 'failed') await this.purposes.get(intent.purpose).failed?.(tx, intent, reason);
     return status;
   }
 
@@ -443,9 +454,49 @@ export class PaymentsService implements OnModuleInit {
   /** "Pay now" after approval: the server decides the amount and the provider gives the reference. */
   async payNow(user: SessionUser, type: 'payout' | 'requisition', ref: string, input: z.output<typeof s.payNowSchema>, subjectId: (tx: Tx) => Promise<string>) {
     return this.tx.withTx(async (tx) => {
-      const intent = await this.createIntent(user, { purpose: 'payout', subject: { type, id: await subjectId(tx) }, method: input.method, phone: input.phone, accountId: input.accountId });
+      const id = await subjectId(tx);
+      let saved: Awaited<ReturnType<PaymentMethodsService['resolve']>> | undefined;
+      if (input.methodId) {
+        saved = await this.methods.resolve(input.methodId);
+        const payees = await this.methods.forPayee(await this.payeeOf(tx, type, id));
+        if (!payees.items.some((m) => m.id === saved!.id)) throw new AppError('forbidden', 'That method does not belong to the person being paid.');
+        const fits = saved.kind === 'bank' ? input.method === 'bank' : saved.kind === input.method;
+        if (!fits) throw new AppError('invalid', `That saved method is ${saved.kind}.`);
+      }
+      const wallet = saved && saved.kind !== 'bank';
+      const intent = await this.createIntent(user, {
+        purpose: 'payout',
+        subject: { type, id },
+        method: input.method,
+        phone: wallet ? saved!.value : input.phone,
+        savedPhone: wallet,
+        accountId: input.accountId,
+      });
       // Bank and cash have no provider: they wait for record-manual with the real reference.
-      return providerOf(intent.method) ? this.start(intent.id) : intent;
+      if (providerOf(intent.method)) return this.start(intent.id);
+      // The person making the transfer needs the account to send to.
+      return saved ? { ...intent, payTo: { bank: saved.bank, account: saved.value } } : intent;
+    });
+  }
+
+  /** Who a payout or request is to, for finding their saved methods. */
+  async payeeOf(tx: Tx, type: 'payout' | 'requisition', id: string): Promise<{ partyId?: string | null; name?: string }> {
+    if (type === 'requisition') {
+      const [r] = await tx.select({ payee: requisitions.payee }).from(requisitions).where(eq(requisitions.id, id));
+      return r?.payee ?? {};
+    }
+    const [p] = await tx.select({ partyId: landlords.partyId, name: landlords.name }).from(payouts).innerJoin(landlords, eq(landlords.id, payouts.landlordId)).where(eq(payouts.id, id));
+    return p ?? {};
+  }
+
+  /** A buyer without an account tries their own failed payment again (the checkout token proves it is theirs). */
+  payAgain(intentId: string, input: { method: 'momo' | 'airtel' | 'card'; phone: string }) {
+    return this.tx.withTx(async (tx) => {
+      const intent = await this.find(tx, intentId, true);
+      if (intent.direction !== 'in') throw new AppError('forbidden', 'This payment is not yours to make.');
+      if (!['created', 'failed', 'expired'].includes(intent.status)) throw new AppError('conflict', intent.status === 'pending' ? 'A payment is still waiting for your approval on the phone.' : `This payment is ${intent.status}.`);
+      await tx.update(paymentIntents).set({ method: input.method, metadata: { ...intent.metadata, phone: input.phone } }).where(eq(paymentIntents.id, intentId));
+      await this.start(intentId);
     });
   }
 
@@ -479,9 +530,12 @@ export class PaymentsService implements OnModuleInit {
     return this.tx.withTx(async (tx) => {
       const intent = await this.ofParty(tx, partyId, intentId);
       if (intent.direction !== 'in') throw new AppError('forbidden', 'This payment is not yours to make.');
+      const saved = input.methodId ? await this.methods.resolve(input.methodId, partyId) : undefined;
+      if (saved && saved.kind !== input.method) throw new AppError('invalid', `That saved method is ${saved.kind}.`);
+      const phone = saved && saved.kind !== 'card' ? saved.value : input.phone;
       await tx
         .update(paymentIntents)
-        .set({ method: input.method, metadata: { ...intent.metadata, phone: input.phone ?? intent.metadata.phone } })
+        .set({ method: input.method, metadata: { ...intent.metadata, phone: phone ?? intent.metadata.phone, saveCard: input.saveCard } })
         .where(eq(paymentIntents.id, intentId));
       return publicView(await this.start(intentId));
     });

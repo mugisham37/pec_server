@@ -5,7 +5,7 @@ const companyId = z.uuid();
 export const providersQuery = z.object({ companyId });
 export const upsertProviderSchema = z.object({
   companyId,
-  capability: z.enum(['mobile-money', 'card', 'fiscal', 'tin']),
+  capability: z.enum(['mobile-money', 'card', 'fiscal', 'tin', 'sms', 'email', 'whatsapp']),
   provider: z.enum(PROVIDERS),
   mode: z.enum(['sim', 'sandbox', 'live']),
   enabled: z.boolean().default(true),

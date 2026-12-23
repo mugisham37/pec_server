@@ -11,7 +11,9 @@ function service() {
     lists: async () => [{ id: 'l', active: true, startsAt: null, endsAt: null, priority: 0, partyIds: ['vip'], items: [{ type: 'variant', sellableId: variant, price: 1n, minQty: 1 }] }],
     promotions: async () => [],
   };
-  const args = [{ withTx: (fn: (t: unknown) => unknown) => fn(tx) }, { now: () => now, today: () => '2026-12-23' }, { get: () => 'k'.repeat(32) }, selling];
+  const args: unknown[] = [{ withTx: (fn: (t: unknown) => unknown) => fn(tx) }, { now: () => now, today: () => '2026-12-23' }, { get: () => 'k'.repeat(32) }, selling];
+  // The eleventh dependency is the feature switches.
+  args[10] = { assert: async () => {} };
   return new (CheckoutService as unknown as new (...a: unknown[]) => CheckoutService)(...args);
 }
 

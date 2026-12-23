@@ -119,6 +119,13 @@ export class EventsReadService {
         page.items.map((r) => r.id),
       );
       const pending = await this.pendingContracts(tx);
+      const items = page.items.map(({ row: ev }) => ({
+        ...this.card(ev, snapshot),
+        ticketTypes: snapshot.types.filter((t) => t.eventId === ev.id),
+        contractPending: pending.some((c) => (c.parties as { link?: { type: string; id: string } }[]).some((p) => p.link?.type === 'event' && p.link.id === ev.id)),
+      }));
+      // Counts and totals come with the first page only.
+      if (q.cursor) return { nextCursor: page.nextCursor, items };
       const count = (filter: SQL) => sql<number>`count(*) filter (where ${filter})`.mapWith(Number);
       const tabs = ['all', 'upcoming', 'planning', 'completed', 'postponed', 'cancelled'] as const;
       const [counts] = await tx
@@ -145,11 +152,7 @@ export class EventsReadService {
       return {
         nextCursor: page.nextCursor,
         total: counts![q.tab],
-        items: page.items.map(({ row: ev }) => ({
-          ...this.card(ev, snapshot),
-          ticketTypes: snapshot.types.filter((t) => t.eventId === ev.id),
-          contractPending: pending.some((c) => (c.parties as { link?: { type: string; id: string } }[]).some((p) => p.link?.type === 'event' && p.link.id === ev.id)),
-        })),
+        items,
         counts,
         summary: { ...all!, sold: Number(all!.sold), capacity: Number(all!.capacity), revenue: BigInt(all!.revenue), venues: names.map((n) => n.venue) },
       };
@@ -219,11 +222,13 @@ export class EventsReadService {
         .orderBy(...k.orderBy)
         .limit(q.limit + 1);
       const page = k.page(rows, q.limit);
+      const items = page.items.map((r) => ({ sale: clean(r.sale), ticketType: clean(r.ticketType), seller: r.seller }));
+      if (q.cursor) return { ...page, items };
       const [totals] = await tx
         .select({ total: sql<number>`count(*)`.mapWith(Number), paid: sql<string>`coalesce(sum(${ticketSales.total}) filter (where ${ticketSales.status} = 'paid'), 0)` })
         .from(ticketSales)
         .where(where);
-      return { ...page, total: totals!.total, paidTotal: BigInt(totals!.paid), items: page.items.map((r) => ({ sale: clean(r.sale), ticketType: clean(r.ticketType), seller: r.seller })) };
+      return { ...page, total: totals!.total, paidTotal: BigInt(totals!.paid), items };
     });
   }
 
@@ -272,9 +277,11 @@ export class EventsReadService {
           .innerJoin(ticketSales, eq(ticketSales.id, tickets.saleId))
           .leftJoin(checkIns, and(eq(checkIns.ticketId, tickets.id), eq(checkIns.conflict, false)))
           .where(filter);
+      const items = page.items.map(({ key: _, ...r }) => r);
+      if (q.cursor) return { ...page, items };
       const [matching] = await count(where);
       const [whole] = await count(eq(tickets.eventId, ev.id));
-      return { ...page, total: matching!.total, checkedIn: whole!.checkedIn, items: page.items.map(({ key: _, ...r }) => r) };
+      return { ...page, total: matching!.total, checkedIn: whole!.checkedIn, items };
     });
   }
 

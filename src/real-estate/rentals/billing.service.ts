@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { CommsService } from '../../comms/comms.service.js';
 import type { Tx } from '../../database/database.module.js';
 import { leases, rentInvoices, rentPayments, tenants, units } from '../../database/schema/real-estate.js';
-import { rentalRecords as R } from '../../database/schema/rentals.js';
 import { TxService } from '../../database/tx.service.js';
 import { addDays, addMonths, periodOf } from '../../domain/dates.js';
 import { Clock } from '../../shared/clock.js';
@@ -14,7 +13,7 @@ import { NumberingService } from '../../shared/numbering/numbering.service.js';
 import { CompanyContext } from '../../shared/tenancy.js';
 import { BookRepository } from '../book.repository.js';
 import * as v from '../views.js';
-import { add, big, find, must, patch, rwf } from './records.js';
+import { add, big, find, must, patch, rwf, R } from './records.js';
 import { day, one, req, str, termsOf, unitOf } from './shared.js';
 import { noticeDays, stageFor, STAGES, TenancyService } from './tenancy.service.js';
 import type { Register } from './types.js';
@@ -103,7 +102,7 @@ export class BillingService {
       readings: {
         prefix: 'RD',
         status: 'recorded',
-        schema: z.object({ meterId: z.uuid(), value: z.coerce.number().nonnegative(), date: day.optional() }),
+        schema: z.object({ meterId: z.uuid(), value: z.coerce.number().nonnegative(), date: day.optional(), photos: z.array(str).max(3).optional() }),
         create: async ({ tx, body }) => this.reading(tx, body),
       },
       tokens: {

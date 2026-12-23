@@ -1,8 +1,10 @@
-/** Plan §13 flows 2 (viewing to lease), 3 (monthly billing), 6 (maintenance) and 9 (move-out). Needs `pnpm db:up`. */
+/** Plan §13 rental flows 2, 3 and 5-13. Needs `pnpm db:up`. */
 import type { INestApplication, Type } from '@nestjs/common';
 import { PaymentsService } from '../src/payments/payments.service.js';
 import { AccountContext } from '../src/parties/account/account.context.js';
 import { PortalService } from '../src/real-estate/rentals/portal.service.js';
+import { TxService } from '../src/database/tx.service.js';
+import { moveRentalRecords } from '../src/real-estate/rentals/move-records.js';
 import { addDays } from '../src/domain/dates.js';
 import { CompanyContext } from '../src/shared/tenancy.js';
 import { createFixture, emailOf } from './fixtures.js';
@@ -138,5 +140,113 @@ describe('Rentals flows (e2e)', () => {
     await finance.post(`/rentals/settlements/${settlement.id}/approve`);
     await finance.post(`/rentals/settlements/${settlement.id}/pay`, { method: 'bank', reference: 'FT-DS-1' });
     expect((await manager.get(`/rentals/settlements/${settlement.id}`)).status).toBe('paid');
+  });
+
+  const newUnit = async (label: string) => {
+    await manager.post(`/properties/${propertyId}/units`, [{ label, type: '2-bed', floor: 1, sizeSqm: 60, rent: '400000' }]);
+    return (await sql(`select id from real_estate.units where label = $1`, [label]))[0]!.id!;
+  };
+
+  it('flow 5: the escalation notice goes out ahead of the anniversary, then the new rent applies', async () => {
+    const tenant = await manager.post('/tenants', { name: 'Eric Mugabo', kind: 'person', phone: '+250788555010' });
+    const lease = await manager.post('/leases', {
+      unitId: await newUnit('B-05'), tenantId: tenant.id, start: today, months: 24, rent: '400000', deposit: '400000', frequency: 'monthly', dueDay: 5,
+      terms: { escalation: { type: 'percent', value: 10, noticeDays: 60 }, extras: [{ name: 'Parking', monthly: 20000 }] },
+    });
+    const id = lease.lease.id as string;
+    // Eleven months on: the anniversary is inside the notice period.
+    await sql(`update real_estate.leases set "start" = "start" - 335 where id = $1`, [id]);
+    await manager.post('/real-estate/jobs/run');
+    expect((await manager.get(`/rentals/notices?leaseId=${id}`)).items[0]).toMatchObject({ type: 'rent-change', status: 'sent' });
+    expect((await sql(`select rent from real_estate.leases where id = $1`, [id]))[0]!.rent).toBe('400000');
+    // The anniversary arrives.
+    await sql(`update real_estate.leases set "start" = "start" - 40 where id = $1`, [id]);
+    await manager.post('/real-estate/jobs/run');
+    expect((await sql(`select rent from real_estate.leases where id = $1`, [id]))[0]!.rent).toBe('440000');
+  });
+
+  it('flow 7: a due preventive schedule becomes a repair request and moves on', async () => {
+    const schedule = await manager.post('/rentals/preventive', { propertyId, title: 'Service the water pump', everyMonths: 3, nextDue: today });
+    await manager.post('/real-estate/jobs/run');
+    const made = await sql(`select ref from real_estate.maintenance_tickets where title = 'Service the water pump'`);
+    expect(made).toHaveLength(1);
+    expect((await manager.get(`/rentals/preventive/${schedule.id}`)).dueOn > today).toBe(true);
+    await manager.post(`/maintenance/${made[0]!.ref}/close`, { cost: '0', chargeTo: 'pec' });
+  });
+
+  it('flow 8: an inspection is completed and its findings become repair requests', async () => {
+    const inspection = await manager.post('/rentals/inspections', { unitId: await newUnit('B-08'), type: 'periodic', date: today });
+    await manager.post(`/rentals/inspections/${inspection.id}/complete`, { score: 3, findings: 'Broken window latch' });
+    expect(await sql(`select 1 from real_estate.maintenance_tickets where title = 'Broken window latch'`)).toHaveLength(1);
+  });
+
+  it('flow 10: the landlord approves the statement and the payout is approved and paid', async () => {
+    const period = today.slice(0, 7);
+    const landlord = (await sql(`select l.id, l.slug from real_estate.landlords l join real_estate.properties p on p.landlord_id = l.id where p.id = $1`, [propertyId]))[0]!;
+    const statements = (await as(landlordParty, (p) => p.landlord('statements'))) as { id: string }[];
+    expect(statements.map((s) => s.id)).toContain(period);
+    await as(landlordParty, (p) => p.landlordAct('statements', period, 'approve', {}));
+    const { payout, route } = await manager.post(`/landlords/${landlord.slug}/payouts`, { period, method: 'bank' });
+    if (payout.status !== 'approved') {
+      const approver: Record<string, Client> = { 'department-manager': manager, 'finance-manager': finance, ceo: await Client.signIn(app, emailOf('ceo')) };
+      const [approval] = await sql(`select id from operations.approvals where subject_id = $1 and status = 'pending'`, [payout.id]);
+      for (const role of route as string[]) await approver[role]!.post(`/approvals/${approval!.id}/approve`);
+    }
+    await finance.post(`/payouts/${payout.ref}/pay`, {});
+    expect((await sql(`select status from real_estate.payouts where id = $1`, [payout.id]))[0]!.status).toBe('paid');
+    const tax = await manager.get(`/real-estate/tax-summary/${landlord.id}?year=${today.slice(0, 4)}`);
+    expect(BigInt(tax.income)).toBeGreaterThan(0n);
+  });
+
+  it('flow 11: an owner enquires, signs an agreement and gets a property', async () => {
+    await visitor.post('/api/public/v1/leads/landlord', { name: 'Grace Ingabire', phone: '+250788555020', district: 'Gasabo', propertyType: 'House' });
+    expect((await manager.get('/rentals/leads')).items.some((l: { name: string }) => l.name === 'Grace Ingabire')).toBe(true);
+    const owner = await manager.post('/landlords', { name: 'Grace Ingabire', kind: 'person', phone: '+250788555020' });
+    const agreement = await manager.post('/rentals/agreements', { landlordId: owner.id, feePct: 8, approvalLimit: '100000', start: today, end: addDays(today, 365) });
+    await manager.post(`/rentals/agreements/${agreement.id}/sign`, { signedBy: 'Grace Ingabire' });
+    await manager.post('/properties', { name: 'Ingabire House', type: 'houses', district: 'Gasabo', sector: 'Kimironko', street: 'KG 11 Ave', upi: '1/02/05/03/9911', landlordId: owner.id, units: [{ label: 'H-1', type: '2-bed', floor: 0, sizeSqm: 90, rent: '500000' }] });
+    expect((await sql(`select commission_bps from real_estate.landlords where id = $1`, [owner.id]))[0]!.commission_bps).toBe(800);
+    await manager.post(`/parties/${owner.partyId}/invite`);
+    const cards = await manager.get('/properties/cards?sort=name&limit=1');
+    expect(cards.total).toBeGreaterThan(1);
+    const next = await manager.get(`/properties/cards?sort=name&limit=1&cursor=${cards.nextCursor}`);
+    expect(next.items[0].property.id).not.toBe(cards.items[0].property.id);
+  });
+
+  it('flow 12: offer, due diligence, instalment, completion and the co-agent split', async () => {
+    const deal = await manager.post('/deals', { title: 'House in Rebero', kind: 'house', location: 'Kicukiro', seller: 'A Seller', price: '50000000', commissionPct: 4 });
+    await manager.post('/rentals/co-agents', { dealRef: deal.ref, name: 'Kigali Homes', sharePct: 25 });
+    const offer = await manager.post('/rentals/offers', { dealRef: deal.ref, buyerName: 'Paul Kagabo', phone: '+250788555030', amount: '48000000' });
+    await manager.post(`/rentals/offers/${offer.id}/accept`, { agreementDocument: 'Sale agreement' });
+    const steps = (await manager.get(`/rentals/checklist?parentId=${offer.id}`)).items;
+    expect(steps).toHaveLength(4);
+    for (const step of steps) await manager.post(`/rentals/checklist/${step.id}/done`);
+    const instalment = await manager.post('/rentals/instalments', { dealRef: deal.ref, amount: '48000000', dueOn: today });
+    await manager.post(`/rentals/instalments/${instalment.id}/pay`, { method: 'bank' });
+    await manager.post(`/deals/${deal.ref}/stage`, { stage: 'completed', titleTransferOn: today });
+    const [bill] = await sql(`select net, ledger_code from finance.bills where supplier_name = 'Kigali Homes'`);
+    expect(bill).toMatchObject({ net: '480000', ledger_code: '4010' });
+  });
+
+  it('flow 13: off-plan unit reserved, paid in instalments and handed over', async () => {
+    const project = await manager.post('/rentals/projects', { name: 'Vision Heights', district: 'Gasabo' });
+    const unit = await manager.post('/rentals/project-units', { projectId: project.id, label: 'A1', price: '30000000' });
+    const reservation = await manager.post('/rentals/reservations', { projectUnitId: unit.id, name: 'Diane Mutesi', phone: '+250788555040', deposit: '10000000', instalments: 2 });
+    expect((await manager.send('post', `/rentals/reservations/${reservation.id}/handover`, {}, { 'idempotency-key': 'early-handover' })).status).toBe(409);
+    for (const due of (await manager.get(`/rentals/instalments?parentId=${reservation.id}`)).items) await manager.post(`/rentals/instalments/${due.id}/pay`, { method: 'bank' });
+    expect((await manager.post(`/rentals/reservations/${reservation.id}/handover`)).status).toBe('handed-over');
+  });
+
+  it('keeps the split registers in their own tables and moves old rows there', async () => {
+    const [meter] = await sql(`select id, utility, rate from real_estate.meters limit 1`);
+    expect(meter).toMatchObject({ utility: 'water', rate: '1000' });
+    await sql(
+      `insert into real_estate.rental_records (id, company_id, kind, ref, status, unit_id, key, data)
+       values (gen_random_uuid(), $1, 'meters', 'MT-OLD', 'active', $2, 'water|OLD', '{"type":"water","number":"OLD","rate":900}')`,
+      [companyId, unitId],
+    );
+    await inCompany(() => get(TxService).withTx((tx) => moveRentalRecords(tx)));
+    expect(await sql(`select 1 from real_estate.meters where ref = 'MT-OLD'`)).toHaveLength(1);
+    expect(await sql(`select 1 from real_estate.rental_records where kind = 'meters'`)).toEqual([]);
   });
 });

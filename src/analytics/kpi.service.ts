@@ -7,6 +7,7 @@ import { TxService } from '../database/tx.service.js';
 import { addDays } from '../domain/dates.js';
 import { assertCan, type SessionUser } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
+import { FeatureService } from '../shared/features.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { COVER_WINDOW_DAYS, METRICS, percent, stockCoverDays, type kpiQuery } from './kpi.rules.js';
 
@@ -18,10 +19,12 @@ export class KpiService {
   constructor(
     private readonly tx: TxService,
     private readonly clock: Clock,
+    private readonly features: FeatureService,
   ) {}
 
-  list(user: SessionUser, q: z.output<typeof kpiQuery>) {
+  async list(user: SessionUser, q: z.output<typeof kpiQuery>) {
     assertCan(user, q.business, 'view');
+    await this.features.assert(CompanyContext.require().companyId, q.business);
     return this.tx.withTx(async (tx) => ({
       items: await tx
         .select({ metric: kpiSnapshots.metric, date: kpiSnapshots.date, value: kpiSnapshots.value, dims: kpiSnapshots.dims })

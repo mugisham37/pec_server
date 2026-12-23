@@ -1,13 +1,17 @@
 import { randomInt } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { CalendarSources } from '../../calendar/calendar.sources.js';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
+import { decrypt } from '../../shared/auth/secrets.js';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../../database/database.module.js';
 import { TxService } from '../../database/tx.service.js';
 import { checkoutOrders } from '../../database/schema/commerce.js';
 import { customers, orderLines, orders } from '../../database/schema/ecommerce.js';
 import { users } from '../../database/schema/identity.js';
-import { codHandovers, deliveries, deliveryZones } from '../../database/schema/shop.js';
+import { codHandovers, deliveries, deliveryZones, shopSettings } from '../../database/schema/shop.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
 import { LedgerService } from '../../finance/ledger/ledger.service.js';
 import type { SessionUser } from '../../shared/auth/session-user.js';
@@ -19,11 +23,11 @@ import { totalOf } from '../ecommerce.rules.js';
 import { FinanceGateway } from '../finance.gateway.js';
 import { OrdersRepository } from '../orders.repository.js';
 import { OrdersService } from '../orders.service.js';
-import { SimulatorCourier, type Courier } from './courier.js';
+import { HttpCourier, SimulatorCourier, type Courier } from './courier.js';
 import { parse, type Body, type Section } from './kit.js';
+import { paged } from './page.js';
 import { RetailSupport } from './support.js';
 
-const OPEN = ['confirmed', 'processing', 'dispatched'] as const;
 type Order = typeof orders.$inferSelect;
 export const proofBody = z.object({
   code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
@@ -37,9 +41,7 @@ export const proofBody = z.object({
 
 /** Pick → pack → ship, riders, proof of delivery, COD, pickup and tracking (plan §6.3). */
 @Injectable()
-export class FulfilmentService {
-  private readonly courier: Courier = new SimulatorCourier();
-
+export class FulfilmentService implements OnModuleInit {
   constructor(
     private readonly tx: TxService,
     private readonly clock: Clock,
@@ -49,7 +51,33 @@ export class FulfilmentService {
     private readonly ledger: LedgerService,
     private readonly storage: StorageService,
     private readonly support: RetailSupport,
+    private readonly config: ConfigService<Env, true>,
+    private readonly calendar: CalendarSources,
   ) {}
+
+  /** Orders carry a slot, not a date: a delivery sits on the day its rider was assigned. */
+  onModuleInit() {
+    this.calendar.register({
+      key: 'deliveries',
+      items: (user, from, to) => {
+        allow(user, 'view');
+        return this.tx.withTx(async (tx) => {
+          const rows = await tx
+            .select({ id: deliveries.id, ref: deliveries.orderRef, at: deliveries.createdAt, slot: orders.slot, rider: orders.riderName })
+            .from(deliveries)
+            .innerJoin(orders, eq(orders.id, deliveries.orderId))
+            .where(and(ne(deliveries.status, 'delivered'), gte(deliveries.createdAt, from), lt(deliveries.createdAt, to)))
+            .limit(500);
+          return rows.map((d) => ({ id: d.id, type: 'delivery' as const, title: [`Delivery ${d.ref}`, d.slot, d.rider].filter(Boolean).join(' · '), start: d.at, href: '/ecommerce/m/fulfilment' }));
+        });
+      },
+    });
+  }
+
+  private async courier(): Promise<Courier> {
+    const [s] = await this.tx.withTx((tx) => tx.select().from(shopSettings));
+    return s?.courierUrl && s.courierKey ? new HttpCourier(s.courierUrl, decrypt(this.config.get('PII_KEY', { infer: true }), s.courierKey)) : new SimulatorCourier();
+  }
 
   private async load(ref: string) {
     return this.tx.withTx(async (tx) => {
@@ -100,9 +128,11 @@ export class FulfilmentService {
   }
 
   private async bookCourier(user: SessionUser, ref: string) {
-    const { order, customer } = await this.load(ref);
-    const { courierRef } = await this.courier.book({ orderRef: ref, address: order.address ?? order.deliveryArea, phone: this.support.phoneOf(customer) ?? '' });
-    await this.orderService.assignRider(user, ref, { riderName: this.courier.name });
+    const { order, customer, total } = await this.load(ref);
+    const courier = await this.courier();
+    // Outside any transaction: it calls the courier.
+    const { courierRef } = await courier.book({ orderRef: ref, address: order.address ?? order.deliveryArea, phone: this.support.phoneOf(customer) ?? '', cod: order.paymentMethod === 'cod' && order.paymentStatus !== 'paid' ? total : 0n });
+    await this.orderService.assignRider(user, ref, { riderName: courier.name });
     await this.tx.withTx(async (tx) => tx.update(deliveries).set({ courierRef }).where(eq(deliveries.id, (await this.ensure(tx, order)).id)));
   }
 
@@ -188,29 +218,21 @@ export class FulfilmentService {
   }
 
   readonly queue: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx
-          .select({ o: orders, d: deliveries, customer: customers.name })
-          .from(orders)
-          .leftJoin(deliveries, eq(deliveries.orderId, orders.id))
-          .leftJoin(customers, eq(customers.id, orders.customerId))
-          .where(inArray(orders.status, [...OPEN]))
-          .orderBy(asc(orders.placedAt))
-          .limit(200);
-        return rows.map(({ o, d, customer }) => ({
-          id: o.ref,
-          ref: o.ref,
-          customer,
-          status: o.status,
-          area: o.pickup ? 'Collection' : o.deliveryArea,
-          slot: o.slot,
-          rider: o.riderName,
-          courierRef: d?.courierRef,
-          createdAt: o.placedAt,
-          actions:
-            o.status === 'confirmed' ? ['pack'] : o.pickup ? ['collect'] : o.status === 'processing' ? ['assign', 'courier', ...(o.riderName ? ['dispatch'] : [])] : d?.riderId ? [] : ['delivered'],
-        }));
+        const page = await paged(
+          tx,
+          sql`select o.ref as id, o.ref, c.name as customer, o.status, case when o.pickup then 'Collection' else o.delivery_area end as area, o.slot,
+                o.rider_name as rider, d.courier_ref as "courierRef", o.placed_at as "createdAt", o.pickup, d.rider_id as "riderId"
+              from ecommerce.orders o left join commerce.deliveries d on d.order_id = o.id left join ecommerce.customers c on c.id = o.customer_id
+              where o.company_id = ${tenant().companyId} and o.status in ('confirmed', 'processing', 'dispatched')`,
+          q,
+          // Oldest first: that is the picking order.
+          { sorts: ['createdAt', 'ref', 'status'], fallback: 'createdAt', search: ['ref', 'customer', 'area', 'rider'], status: true },
+        );
+        for (const r of page.items)
+          r.actions = r.status === 'confirmed' ? ['pack'] : r.pickup ? ['collect'] : r.status === 'processing' ? ['assign', 'courier', ...(r.rider ? ['dispatch'] : [])] : r.riderId ? [] : ['delivered'];
+        return page;
       }),
     verbs: {
       pack: (u, ref) => this.pack(u, ref),

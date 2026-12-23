@@ -1,6 +1,11 @@
-/** Wallet pass files. Both are unsigned until the company has signing keys (Apple certificate, Google service account). */
+/** Wallet pass files. Unsigned until the company has signing keys (Apple certificate, Google service account). */
+import { execFile } from 'node:child_process';
 import { createHash, createSign } from 'node:crypto';
-import { crc32 } from 'node:zlib';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { crc32, deflateSync } from 'node:zlib';
 
 export type PassInfo = { code: string; qr: string; eventName: string; venue: string; startsAt: Date; type: string; company: string };
 
@@ -42,16 +47,46 @@ export function zip(files: Record<string, Buffer>): Buffer {
   return Buffer.concat([...parts, dir, end]);
 }
 
-/**
- * shortcut: no `signature` file and no icon, so iPhones refuse to add it. Sign the manifest with the
- * Pass Type ID certificate (PKCS#7) and add icon.png once PEC has an Apple developer account.
- */
-export function pkpass(p: PassInfo): Buffer {
+/** iOS refuses a pass without an icon: a plain square in the brand's dark ink. */
+export function icon(size = 58): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(8 + body.length);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), 4 + body.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => [24, 32, 48]).flat())]);
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** PEM strings from the environment. */
+export type AppleKeys = { cert: string; key: string; wwdr: string; passType: string; team: string };
+
+/** Apple wants a detached PKCS#7 signature of the manifest, which Node cannot build: openssl does. */
+async function sign(manifest: Buffer, keys: AppleKeys): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), 'pkpass-'));
+  const at = (name: string) => join(dir, name);
+  try {
+    for (const [name, body] of [['manifest.json', manifest], ['cert.pem', keys.cert], ['key.pem', keys.key], ['wwdr.pem', keys.wwdr]] as const) await writeFile(at(name), body, { mode: 0o600 });
+    await promisify(execFile)('openssl', ['smime', '-sign', '-binary', '-in', at('manifest.json'), '-out', at('signature'), '-outform', 'DER', '-signer', at('cert.pem'), '-inkey', at('key.pem'), '-certfile', at('wwdr.pem')]);
+    return await readFile(at('signature'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export async function pkpass(p: PassInfo, keys?: AppleKeys): Promise<Buffer> {
   const pass = Buffer.from(
     JSON.stringify({
       formatVersion: 1,
-      passTypeIdentifier: 'pass.rw.pec.ticket',
-      teamIdentifier: 'UNSIGNED',
+      passTypeIdentifier: keys?.passType ?? 'pass.rw.pec.ticket',
+      teamIdentifier: keys?.team ?? 'UNSIGNED',
       serialNumber: p.code,
       organizationName: p.company,
       description: `Ticket for ${p.eventName}`,
@@ -64,8 +99,11 @@ export function pkpass(p: PassInfo): Buffer {
       },
     }),
   );
-  const manifest = Buffer.from(JSON.stringify({ 'pass.json': createHash('sha1').update(pass).digest('hex') }));
-  return zip({ 'pass.json': pass, 'manifest.json': manifest });
+  const files: Record<string, Buffer> = { 'pass.json': pass, 'icon.png': icon(29), 'icon@2x.png': icon(58) };
+  const manifest = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(files).map(([name, body]) => [name, createHash('sha1').update(body).digest('hex')]))));
+  files['manifest.json'] = manifest;
+  if (keys) files.signature = await sign(manifest, keys);
+  return zip(files);
 }
 
 /** Google Wallet event ticket. With a service account it returns a "Save to Google Wallet" link, else the unsigned object. */

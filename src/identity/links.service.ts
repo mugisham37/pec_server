@@ -25,7 +25,9 @@ export class LinksService {
     private readonly comms: CommsService,
   ) {}
 
-  async send(kind: LinkKind, subject: string, to: string) {
+  /** `companyId` records a signed-out message (password reset) under the user's company. */
+  async send(kind: LinkKind, subject: string, to: string, companyId?: string): Promise<void> {
+    if (companyId && !CompanyContext.get()) return CompanyContext.run({ companyId }, () => this.send(kind, subject, to));
     await this.revoke(kind, subject);
     const token = randomToken();
     const hash = sha256(token);
@@ -33,7 +35,7 @@ export class LinksService {
     const path = kind === 'invite' ? `invite/${token}` : `reset-password/${token}`;
     const subjectLine = kind === 'invite' ? 'Your PEC invite' : 'Reset your PEC password';
     const link = `${this.config.get('APP_ORIGIN', { infer: true })}/${path}`;
-    // Platform users and the signed-out reset have no company to record the message under.
+    // Platform users have no company to record the message under.
     if (!CompanyContext.get()) return void (await this.mailer.send({ to, subject: subjectLine, text: link }));
     await this.comms.send('account.invite', { email: to }, { link }, undefined, { channels: ['email'], subject: subjectLine, text: link });
   }

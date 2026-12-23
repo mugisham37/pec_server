@@ -16,6 +16,7 @@ describe('comms routing', () => {
   it('falls back by language, and respects a switched-off template', () => {
     const rows = [{ channel: 'sms' as const, language: 'en' as const, subject: '', body: 'x', active: false }];
     expect(pickTemplate(rows, 'rent.due', 'sms', 'fr')).toBeNull();
-    expect(pickTemplate(rows, 'rent.due', 'email', 'fr')?.subject).toBe('Rent due {{dueDate}}');
+    expect(pickTemplate(rows, 'rent.due', 'email', 'fr')?.subject).toBe('Loyer à payer le {{dueDate}}');
+    expect(pickTemplate(rows, 'rent.due', 'email', 'en')?.subject).toBe('Rent due {{dueDate}}');
   });
 });

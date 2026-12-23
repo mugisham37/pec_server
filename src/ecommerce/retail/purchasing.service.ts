@@ -1,11 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
+import { STOCK_WRITE_OFF_THRESHOLD } from '../../domain/rules.js';
+import { encrypt } from '../../shared/auth/secrets.js';
+import { paged } from './page.js';
 import type { Tx } from '../../database/database.module.js';
 import { TxService } from '../../database/tx.service.js';
 import { products, purchaseOrderLines, purchaseOrders, stockMovements, suppliers, variants } from '../../database/schema/ecommerce.js';
 import { locations } from '../../database/schema/locations.js';
-import { landedCosts, poConfirmations, rfqQuotes, rfqs, supplierInvoices, supplierReturns } from '../../database/schema/shop.js';
+import { landedCosts, poConfirmations, rfqQuotes, rfqs, shopSettings, supplierInvoices, supplierReturns } from '../../database/schema/shop.js';
 import { batches, stockCounts, stockLevels, stockTransfers } from '../../database/schema/stock.js';
 import { LEDGER } from '../../finance/ledger/accounts.js';
 import type { SessionUser } from '../../shared/auth/session-user.js';
@@ -34,6 +39,7 @@ export class PurchasingService {
     private readonly stockService: StockService,
     private readonly finance: FinanceGateway,
     private readonly support: RetailSupport,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   private async po(tx: Tx, ref: string) {
@@ -45,39 +51,24 @@ export class PurchasingService {
     return tx.select().from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, po.id)).orderBy(purchaseOrderLines.id);
   }
 
-  readonly serials: Section = {
-    list: async () => {
-      const { items } = await this.stockService.serialList({});
-      return this.tx.withTx(async (tx) => {
-        const names = await this.support.names(tx, items.map((s) => s.variantId));
-        return items.map((s) => ({ id: s.id, serial: s.serial, product: names.get(s.variantId)?.name, sku: names.get(s.variantId)?.sku, status: s.status }));
-      });
-    },
-  };
 
   /* ── requests for quotation ── */
 
-  private rfqRows(tx: Tx) {
-    return tx.select().from(rfqs).orderBy(desc(rfqs.createdAt)).limit(100);
-  }
-
   readonly rfqs: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await this.rfqRows(tx);
-        const quoted = rows.length ? await tx.select().from(rfqQuotes).where(inArray(rfqQuotes.rfqId, rows.map((r) => r.id))).orderBy(asc(rfqQuotes.total)) : [];
-        const names = new Map((await tx.select({ id: suppliers.id, name: suppliers.name }).from(suppliers)).map((s) => [s.id, s.name]));
-        return rows.map((r) => ({
-          id: r.ref,
-          ref: r.ref,
-          status: r.status,
-          closesOn: r.closesOn,
-          asked: r.supplierIds.map((i) => names.get(i)).join(', '),
-          // Cheapest first: this is the comparison.
-          quotes: quoted.filter((q) => q.rfqId === r.id).map((q) => `${names.get(q.supplierId)}: ${q.total} RWF in ${q.leadDays} days`).join(' | '),
-          poRef: r.poRef,
-          actions: r.status === 'open' ? ['quote', 'award', 'cancel'] : [],
-        }));
+        const page = await paged(
+          tx,
+          sql`select r.ref as id, r.ref, r.status, r.closes_on as "closesOn", r.po_ref as "poRef", r.created_at as "createdAt",
+                (select string_agg(s.name, ', ') from ecommerce.suppliers s where r.supplier_ids ? s.id::text) as asked,
+                (select string_agg(s.name || ': ' || q.total || ' RWF in ' || q.lead_days || ' days', ' | ' order by q.total)
+                   from commerce.rfq_quotes q join ecommerce.suppliers s on s.id = q.supplier_id where q.rfq_id = r.id) as quotes
+              from commerce.rfqs r where r.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'closesOn', 'ref', 'status'], fallback: '-createdAt', search: ['ref', 'asked', 'poRef'], status: true },
+        );
+        for (const r of page.items) r.actions = r.status === 'open' ? ['quote', 'award', 'cancel'] : [];
+        return page;
       }),
     create: (user, body) => {
       allow(user, 'create');
@@ -162,10 +153,17 @@ export class PurchasingService {
   }
 
   readonly invoices: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select({ i: supplierInvoices, po: purchaseOrders.ref }).from(supplierInvoices).innerJoin(purchaseOrders, eq(purchaseOrders.id, supplierInvoices.purchaseOrderId)).orderBy(desc(supplierInvoices.createdAt)).limit(100);
-        return rows.map(({ i, po }) => ({ ...i, poRef: po, actions: i.status === 'exception' ? ['accept', 'rematch'] : [] }));
+        const page = await paged(
+          tx,
+          sql`select i.id, i.number, p.ref as "poRef", i.ordered, i.received, i.net, i.status, i.created_at as "createdAt"
+              from commerce.supplier_invoices i join ecommerce.purchase_orders p on p.id = i.purchase_order_id where i.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'net', 'number', 'status'], fallback: '-createdAt', search: ['number', 'poRef'], status: true, money: ['ordered', 'received', 'net'] },
+        );
+        for (const r of page.items) r.actions = r.status === 'exception' ? ['accept', 'rematch'] : [];
+        return page;
       }),
     create: (user, body) => {
       allow(user, 'create');
@@ -239,9 +237,15 @@ export class PurchasingService {
   }
 
   readonly landed: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) =>
-        (await tx.select({ c: landedCosts, po: purchaseOrders.ref }).from(landedCosts).innerJoin(purchaseOrders, eq(purchaseOrders.id, landedCosts.purchaseOrderId)).orderBy(desc(landedCosts.createdAt)).limit(100)).map(({ c, po }) => ({ ...c, poRef: po })),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select c.id, p.ref as "poRef", c.kind, c.amount, c.basis, c.created_at as "createdAt"
+              from commerce.landed_costs c join ecommerce.purchase_orders p on p.id = c.purchase_order_id where c.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'amount', 'poRef'], fallback: '-createdAt', search: ['poRef', 'kind'], money: ['amount'] },
+        ),
       ),
     create: (user, body) => this.addLandedCost(user, body),
   };
@@ -249,9 +253,15 @@ export class PurchasingService {
   /* ── supplier returns and performance ── */
 
   readonly supplierReturns: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) =>
-        (await tx.select({ r: supplierReturns, supplier: suppliers.name }).from(supplierReturns).innerJoin(suppliers, eq(suppliers.id, supplierReturns.supplierId)).orderBy(desc(supplierReturns.createdAt)).limit(100)).map(({ r, supplier }) => ({ ...r, supplier })),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select r.id, s.name as supplier, r.qty, r.amount, r.reason, r.credit_note as "creditNote", r.created_at as "createdAt"
+              from commerce.supplier_returns r join ecommerce.suppliers s on s.id = r.supplier_id where r.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'amount', 'supplier'], fallback: '-createdAt', search: ['supplier', 'reason', 'creditNote'], money: ['amount'] },
+        ),
       ),
     create: (user, body) => {
       allow(user, 'create');
@@ -266,8 +276,11 @@ export class PurchasingService {
         const [row] = await tx.insert(supplierReturns).values({ ...tenant(), purchaseOrderId: po.id, supplierId: po.supplierId, variantId: variant.id, qty: input.qty, amount: value, reason: input.reason, creditNote: input.creditNote }).returning();
         const [moved] = await this.stock.move(tx, [{ variantId: variant.id, qty: -input.qty, reason: 'receive', source: { type: 'purchase-order', id: po.id }, note: `Returned to supplier: ${input.reason}` }]);
         const source = { type: 'supplier-return', id: row!.id, ref: po.ref };
-        // shortcut: no VAT reversal; book it from the supplier's credit note in Finance.
-        await this.support.journal(tx, `Return to supplier, ${po.ref}`, source, LEDGER.payable, LEDGER.inventory, value);
+        // The input VAT claimed on these goods goes back too, at the rate their bills carried (landed-cost bills have none).
+        const taxed = (await this.finance.billsFor(tx, [po.id])).filter((b) => b.vat > 0n);
+        const net = taxed.reduce((n, b) => n + b.net, 0n);
+        const vat = net ? (value * taxed.reduce((n, b) => n + b.vat, 0n) + net / 2n) / net : 0n;
+        await this.finance.supplierCredit(tx, { net: value, vat, memo: `Return to supplier, ${po.ref}`, source });
         // Stock left at its average cost, the supplier credits the order price: the gap is a stock difference.
         const gap = moved!.unitCost * BigInt(input.qty) - value;
         if (gap > 0n) await this.support.journal(tx, `Cost difference on return, ${po.ref}`, source, LEDGER.stockLoss, LEDGER.inventory, gap);
@@ -323,23 +336,22 @@ export class PurchasingService {
 
   /** Dead stock and ageing: what is on hand, what it cost, and when it last sold. */
   readonly ageing: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) => {
-        const result = await tx.execute(sql`
-          select v.id, v.sku, p.name, sum(l.on_hand)::int as "onHand", sum(l.on_hand * l.avg_cost)::text as value,
-            (select max(m.at) from ecommerce.stock_movements m where m.variant_id = v.id and m.reason = 'sale') as "lastSold",
-            (select max(m.at) from ecommerce.stock_movements m where m.variant_id = v.id and m.reason in ('receive', 'opening')) as "lastReceived"
-          from stock.stock_levels l join ecommerce.variants v on v.id = l.variant_id join ecommerce.products p on p.id = v.product_id
-          where l.company_id = ${tenant().companyId} group by v.id, v.sku, p.name having sum(l.on_hand) > 0 limit 500`);
-        const now = this.clock.now().getTime();
-        return (result as unknown as { rows: (Record<string, unknown> & { id: string; lastSold: string | null; lastReceived: string | null })[] }).rows
-          .map((r) => {
-            const since = r.lastSold ?? r.lastReceived;
-            const days = since ? Math.floor((now - new Date(since).getTime()) / 86_400_000) : null;
-            return { ...r, idleDays: days, status: days === null || days >= 90 ? 'dead' : days >= 30 ? 'slow' : 'moving' };
-          })
-          .sort((a, b) => (b.idleDays ?? 1e9) - (a.idleDays ?? 1e9));
-      }),
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select x.*, coalesce(floor(extract(epoch from (${this.clock.now().toISOString()}::timestamptz - coalesce(x."lastSold", x."lastReceived"))) / 86400), 99999)::int as "idleDays",
+                case when coalesce(x."lastSold", x."lastReceived") is null or coalesce(x."lastSold", x."lastReceived") <= ${this.clock.now().toISOString()}::timestamptz - interval '90 days' then 'dead'
+                     when coalesce(x."lastSold", x."lastReceived") <= ${this.clock.now().toISOString()}::timestamptz - interval '30 days' then 'slow' else 'moving' end as status
+              from (select v.id, v.sku, p.name, sum(l.on_hand)::int as "onHand", sum(l.on_hand * l.avg_cost)::bigint as value,
+                  (select max(m.at) from ecommerce.stock_movements m where m.variant_id = v.id and m.reason = 'sale') as "lastSold",
+                  (select max(m.at) from ecommerce.stock_movements m where m.variant_id = v.id and m.reason in ('receive', 'opening')) as "lastReceived"
+                from stock.stock_levels l join ecommerce.variants v on v.id = l.variant_id join ecommerce.products p on p.id = v.product_id
+                where l.company_id = ${tenant().companyId} group by v.id, v.sku, p.name having sum(l.on_hand) > 0) x`,
+          q,
+          { sorts: ['idleDays', 'value', 'name', 'onHand'], fallback: '-idleDays', search: ['name', 'sku'], status: true, money: ['value'] },
+        ),
+      ),
   };
 
   private async place(tx: Tx, name: string) {
@@ -347,11 +359,17 @@ export class PurchasingService {
   }
 
   readonly transfers: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select().from(stockTransfers).orderBy(desc(stockTransfers.createdAt)).limit(100);
-        const names = new Map((await tx.select({ id: locations.id, name: locations.name }).from(locations)).map((l) => [l.id, l.name]));
-        return rows.map((t) => ({ id: t.ref, ref: t.ref, from: names.get(t.fromId), to: names.get(t.toId), status: t.status, createdAt: t.createdAt, actions: t.status === 'requested' ? ['dispatch', 'cancel'] : t.status === 'dispatched' ? ['receive'] : [] }));
+        const page = await paged(
+          tx,
+          sql`select t.ref as id, t.ref, f.name as "from", d.name as "to", t.status, t.created_at as "createdAt"
+              from stock.stock_transfers t join locations.locations f on f.id = t.from_id join locations.locations d on d.id = t.to_id where t.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'ref', 'status'], fallback: '-createdAt', search: ['ref', 'from', 'to'], status: true },
+        );
+        for (const r of page.items) r.actions = r.status === 'requested' ? ['dispatch', 'cancel'] : r.status === 'dispatched' ? ['receive'] : [];
+        return page;
       }),
     create: async (user, body) => {
       const input = parse(z.object({ from: z.string(), to: z.string(), lines: z.string().max(5000), note: z.string().max(500).optional() }), body);
@@ -371,11 +389,18 @@ export class PurchasingService {
   };
 
   readonly counts: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select({ c: stockCounts, location: locations.name }).from(stockCounts).innerJoin(locations, eq(locations.id, stockCounts.locationId)).orderBy(desc(stockCounts.createdAt)).limit(100);
+        const page = await paged(
+          tx,
+          sql`select c.ref as id, c.ref, l.name as location, c.status, c.created_at as "createdAt"
+              from stock.stock_counts c join locations.locations l on l.id = c.location_id where c.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'ref', 'status'], fallback: '-createdAt', search: ['ref', 'location'], status: true },
+        );
         const next: Record<string, string[]> = { planned: ['start', 'cancel'], counting: ['submit', 'cancel'], variance: ['approve', 'cancel'] };
-        return rows.map(({ c, location }) => ({ id: c.ref, ref: c.ref, location, status: c.status, createdAt: c.createdAt, actions: next[c.status] ?? [] }));
+        for (const r of page.items) r.actions = next[r.status as string] ?? [];
+        return page;
       }),
     create: async (user, body) => {
       const input = parse(z.object({ location: z.string() }), body);
@@ -391,11 +416,68 @@ export class PurchasingService {
   };
 
   readonly batches: Section = {
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select b.id, b.code, p.name as product, v.sku, l.name as location, b.qty, b.expires_on as "expiresOn", coalesce(b.expires_on, '9999-12-31') as expiry
+              from stock.batches b join ecommerce.variants v on v.id = b.variant_id join ecommerce.products p on p.id = v.product_id join locations.locations l on l.id = b.location_id
+              where b.company_id = ${tenant().companyId} and b.qty > 0`,
+          q,
+          { sorts: ['expiry', 'qty', 'product'], fallback: 'expiry', search: ['code', 'product', 'sku', 'location'] },
+        ),
+      ),
+  };
+
+  readonly serials: Section = {
+    list: (_u, q) =>
+      this.tx.withTx((tx) =>
+        paged(
+          tx,
+          sql`select s.id, s.serial, p.name as product, v.sku, s.status, s.created_at as "createdAt"
+              from stock.serials s join ecommerce.variants v on v.id = s.variant_id join ecommerce.products p on p.id = v.product_id where s.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'serial', 'product'], fallback: '-createdAt', search: ['serial', 'product', 'sku'], status: true },
+        ),
+      ),
+  };
+
+  /* ── shop settings ── */
+
+  readonly settings: Section = {
     list: () =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select({ b: batches, location: locations.name }).from(batches).innerJoin(locations, eq(locations.id, batches.locationId)).where(sql`${batches.qty} > 0`).orderBy(asc(batches.expiresOn)).limit(200);
-        const names = await this.support.names(tx, rows.map((r) => r.b.variantId));
-        return rows.map(({ b, location }) => ({ id: b.id, code: b.code, product: names.get(b.variantId)?.name, sku: names.get(b.variantId)?.sku, location, qty: b.qty, expiresOn: b.expiresOn }));
+        const [s] = await tx.select().from(shopSettings);
+        return [{ id: 'shop', countVarianceLimit: s?.countVarianceLimit ?? BigInt(STOCK_WRITE_OFF_THRESHOLD), courierUrl: s?.courierUrl, courier: s?.courierUrl && s.courierKey ? 'Courier API' : 'Simulator' }];
       }),
+    verbs: {
+      /** A blank courier address goes back to the simulator; a blank key keeps the old one. */
+      edit: (user, _id, body) => {
+        supervise(user);
+        const input = parse(
+          z.object({
+            // The approval ladder doesn't route stock differences below this.
+            countVarianceLimit: amount.refine((n) => n >= BigInt(STOCK_WRITE_OFF_THRESHOLD), `At least ${STOCK_WRITE_OFF_THRESHOLD} RWF`).optional(),
+            courierUrl: z.url({ protocol: /^https$/ }).max(300).optional(),
+            courierKey: z.string().min(8).max(300).optional(),
+            useSimulator: z.string().optional(),
+          }),
+          body,
+        );
+        const set = {
+          countVarianceLimit: input.countVarianceLimit,
+          courierUrl: input.useSimulator ? null : input.courierUrl,
+          courierKey: input.useSimulator ? null : input.courierKey && encrypt(this.config.get('PII_KEY', { infer: true }), input.courierKey),
+        };
+        return this.tx.withTx(async (tx) => {
+          const [row] = await tx
+            .insert(shopSettings)
+            .values({ ...tenant(), ...set, courierUrl: set.courierUrl ?? null, courierKey: set.courierKey ?? null })
+            .onConflictDoUpdate({ target: shopSettings.companyId, set: { ...set, updatedAt: this.clock.now() } })
+            .returning({ id: shopSettings.id });
+          await this.support.audit('shop-settings', row!, 'settings', 'Shop settings changed');
+        });
+      },
+    },
   };
 }

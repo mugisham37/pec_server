@@ -14,14 +14,16 @@ import { AppError } from '../../shared/errors.js';
 import { uuidv7 } from '../../shared/ids.js';
 import { CompanyContext } from '../../shared/tenancy.js';
 import { findMatch, normalizeEmail, normalizePhone, sealContact } from '../identity.js';
+import { CommsService } from '../../comms/comms.service.js';
+import { LANGUAGES } from '../../comms/comms.rules.js';
 import { AccountContext, partyScope } from './account.context.js';
 import { OtpSender } from './otp-sender.js';
 import { CODE_TTL_MS, INVITE_TTL_MS, MAX_ATTEMPTS, otpThrottle } from './otp.rules.js';
 
 export const SESSION_MS = 30 * 86_400_000;
-export type Identifier = { phone?: string; email?: string; company?: string };
+export type Identifier = { phone?: string; email?: string; company?: string; language?: 'en' | 'rw' | 'fr' };
 export type VerifyInput = Identifier & { code?: string; token?: string; name?: string };
-type Meta = { ip?: string; userAgent?: string };
+export type Meta = { ip?: string; userAgent?: string; /** The browser's long-lived device cookie. */ device?: string };
 
 @Injectable()
 export class AccountService {
@@ -32,6 +34,7 @@ export class AccountService {
     private readonly clock: Clock,
     private readonly audit: AuditService,
     private readonly sender: OtpSender,
+    private readonly comms: CommsService,
   ) {}
 
   private get key() {
@@ -76,7 +79,7 @@ export class AccountService {
         await tx.insert(otpCodes).values({ companyId, identifierBidx: bidx, codeHash: this.hashCode(bidx, code), expiresAt: new Date(now.getTime() + CODE_TTL_MS), createdAt: now, ip: meta.ip ?? '' });
       }),
     );
-    await this.sender.send({ channel, to, text: `Your PEC code is ${code}. It expires in 10 minutes.` });
+    await CompanyContext.run({ companyId }, () => this.sender.send({ channel, to, code, minutes: CODE_TTL_MS / 60_000, language: input.language }));
     return { sent: true };
   }
 
@@ -99,35 +102,61 @@ export class AccountService {
       if (account!.status === 'disabled') throw new AppError('conflict', 'This account is disabled.');
       await tx.insert(otpCodes).values({ companyId, createdBy: userId, identifierBidx: blindIndex(this.key, partyId), partyId, purpose: 'invite', codeHash: sha256(token), expiresAt: new Date(now.getTime() + INVITE_TTL_MS) });
       await this.audit.record({ action: 'update', entity: 'party', entityId: partyId, entityRef: p.name, summary: `Invited ${p.name} to the customer account`, module: 'parties' });
-      return { to: decrypt(this.key, sealed), channel: p.phoneEnc ? ('sms' as const) : ('email' as const) };
+      return { to: decrypt(this.key, sealed), channel: p.phoneEnc ? ('sms' as const) : ('email' as const), language: LANGUAGES.find((l) => l === p.language) };
     });
     const link = `${this.config.get('APP_ORIGIN', { infer: true })}/account/activate?invite=${token}`;
-    await this.sender.send({ ...target, text: `Activate your PEC account: ${link}` });
+    await this.sender.send({ ...target, link });
     return { sent: true, channel: target.channel };
   }
 
   /** A code (or invite token) for a session. An unknown, verified phone or email becomes a new customer. */
   async verify(input: VerifyInput, meta: Meta) {
     const found = input.token ? await this.consumeInvite(input.token) : await this.consumeCode(input);
-    const { companyId } = found;
+    return this.openSession(found.companyId, found.partyId, meta, input);
+  }
+
+  /** Call once the person has proved who they are (code, invite, password or passkey). */
+  openSession(companyId: string, known: string | null, meta: Meta, input: VerifyInput = {}) {
     return CompanyContext.run({ companyId }, () =>
       this.tx.withTx(async (tx) => {
-        const partyId = found.partyId ?? (await this.partyFor(tx, companyId, input));
+        const partyId = known ?? (await this.partyFor(tx, companyId, input));
         const now = this.clock.now();
         const [account] = await tx
           .insert(partyAccounts)
           .values({ companyId, partyId, status: 'active', lastSignInAt: now })
-          .onConflictDoUpdate({ target: partyAccounts.partyId, set: { lastSignInAt: now } })
+          .onConflictDoUpdate({ target: partyAccounts.partyId, set: { lastSignInAt: now, failedSignIns: 0, lockedUntil: null } })
           .returning();
         if (account!.status === 'disabled') throw new AppError('forbidden', 'This account is disabled. Contact us.');
         if (account!.status === 'invited') await tx.update(partyAccounts).set({ status: 'active' }).where(eq(partyAccounts.id, account!.id));
         const token = randomToken();
         const sessionId = uuidv7();
-        await tx.insert(partySessions).values({ id: sessionId, companyId, accountId: account!.id, partyId, tokenHash: sha256(token), expiresAt: new Date(now.getTime() + SESSION_MS), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) });
+        const device = meta.device ?? randomToken();
+        const deviceHash = sha256(device);
+        const earlier = await tx.select({ device: partySessions.deviceHash }).from(partySessions).where(eq(partySessions.accountId, account!.id));
+        await tx.insert(partySessions).values({ id: sessionId, companyId, accountId: account!.id, partyId, tokenHash: sha256(token), expiresAt: new Date(now.getTime() + SESSION_MS), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300), deviceHash });
+        // A device this account has not used before: tell the person.
+        if (earlier.length && !earlier.some((s) => s.device === deviceHash))
+          await this.comms.send('generic', { partyId }, { title: 'New sign-in', body: 'Your PEC account was just signed in on a new device. Not you? Open Security and sign that device out.' });
         await this.audit.record({ action: 'login', entity: 'party', entityId: partyId, summary: 'Customer account sign-in', module: 'parties' });
-        return { token, sessionId, partyId };
+        return { token, sessionId, partyId, device };
       }),
     );
+  }
+
+  /** The account a phone or email signs in to; nothing is created. */
+  async findByIdentifier(input: Identifier) {
+    const companyId = await this.companyId(input.company);
+    const sealed = sealContact(this.key, input.phone ? { phone: input.phone } : { email: input.email });
+    const bidx = sealed.phoneBidx ?? sealed.emailBidx;
+    if (!bidx) return undefined;
+    const [row] = await this.db
+      .select({ account: partyAccounts })
+      .from(partyAccounts)
+      .innerJoin(parties, eq(parties.id, partyAccounts.partyId))
+      .where(and(eq(partyAccounts.companyId, companyId), eq(parties.status, 'active'), eq(sealed.phoneBidx ? parties.phoneBidx : parties.emailBidx, bidx)))
+      .orderBy(asc(parties.createdAt))
+      .limit(1);
+    return row;
   }
 
   private async consumeInvite(token: string) {

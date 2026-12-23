@@ -32,8 +32,8 @@ export class StockController {
 
   @Get('transfers')
   @Can('ecommerce', 'view')
-  transfers() {
-    return this.stock.transfers();
+  transfers(@Query({ schema: s.pageQuery }) q: z.output<typeof s.pageQuery>) {
+    return this.stock.transfers(q);
   }
 
   @Post('transfers')
@@ -65,8 +65,8 @@ export class StockController {
 
   @Get('counts')
   @Can('ecommerce', 'view')
-  counts() {
-    return this.stock.counts();
+  counts(@Query({ schema: s.pageQuery }) q: z.output<typeof s.pageQuery>) {
+    return this.stock.counts(q);
   }
 
   @Get('counts/:ref')
@@ -101,7 +101,8 @@ export class StockController {
   }
 
   @Post('counts/:ref/approve')
-  @Can('ecommerce', 'approve')
+  // The service decides: a store manager within the variance limit, otherwise an approver.
+  @Can('ecommerce', 'edit')
   @Idempotent()
   approve(@CurrentUser() me: SessionUser, @Ref() ref: string) {
     return this.stock.approveCount(me, ref);

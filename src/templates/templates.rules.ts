@@ -10,7 +10,7 @@ export const missingVariables = (variables: Variable[], data: TemplateData) =>
   // Zero prints but is falsy; a list is truthy but doesn't print: either one counts as given.
   variables.filter((v) => v.required && !renderTemplate(`{{#if ${v.name}}}1{{/if}}{{${v.name}}}`, data)).map((v) => v.name);
 
-/** shortcut: the document is stored as HTML (no PDF renderer is installed); print-to-PDF in the browser until one is. */
+/** Stored as HTML first; the worker prints it to PDF (shared/pdf). */
 export const renderHtml = (title: string, body: string, data: TemplateData) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body>${renderTemplate(body, data, escapeHtml)}</body></html>`;
 

@@ -39,6 +39,12 @@ export const envSchema = z
     GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
     GOOGLE_WALLET_EMAIL: z.string().optional(),
     GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
+    // Apple Wallet signing: PEM strings (\n escaped), the pass type id and team id. Unset = unsigned pass.
+    APPLE_WALLET_CERT: z.string().optional(),
+    APPLE_WALLET_KEY: z.string().optional(),
+    APPLE_WALLET_WWDR: z.string().optional(),
+    APPLE_WALLET_PASS_TYPE: z.string().optional(),
+    APPLE_WALLET_TEAM: z.string().optional(),
     CORS_ORIGINS: z
       .string()
       // The console, public site and platform console are three origins of the same web app.
@@ -50,18 +56,14 @@ export const envSchema = z
           .filter(Boolean),
       ),
     THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
+    /** The worker serves /health here; unset = no server. */
+    WORKER_HEALTH_PORT: z.coerce.number().int().positive().optional(),
+    /** For PDFs; unset looks for the system Chromium. */
+    CHROMIUM_PATH: z.string().optional(),
     TRUST_PROXY: z.string().default('loopback'), // e.g. 'loopback', 'uniquelocal' or hop count behind the load balancer
     SWAGGER_ENABLED: z.stringbool().default(true),
     /** Cloudflare Turnstile on public checkout and the waiting room; unset uses the simulator, which refuses in production. */
     TURNSTILE_SECRET: z.string().optional(),
-    /** Outside messages; the simulator refuses to send in production. */
-    SMS_PROVIDER: z.enum(['simulator', 'africastalking', 'pindo']).default('simulator'),
-    SMS_SENDER: z.string().optional(),
-    AT_USERNAME: z.string().optional(),
-    AT_API_KEY: z.string().optional(),
-    PINDO_TOKEN: z.string().optional(),
-    WHATSAPP_TOKEN: z.string().optional(),
-    WHATSAPP_PHONE_ID: z.string().optional(),
   })
   .transform((env, ctx) => {
     const secrets = {} as Record<keyof typeof DEV_SECRETS, string>;

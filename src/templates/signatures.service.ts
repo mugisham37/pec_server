@@ -118,7 +118,7 @@ export class SignaturesService {
         const [u] = await tx.select({ email: users.email, phone: users.phoneEnc }).from(users).where(eq(users.id, signer.userId));
         to = { userId: signer.userId, email: u?.email, phone: u?.phone && decrypt(this.key, u.phone) };
       }
-      const sent = await this.comms.send('otp.code', to, { code, minutes: OTP_MINUTES }, { type: 'signature', id }, { channels: to.phone ? ['sms'] : ['email'] });
+      const sent = await this.comms.send('otp.code', to, { code, minutes: OTP_MINUTES }, { type: 'signature', id }, { channels: to.phone ? ['sms'] : to.email ? ['email'] : ['sms', 'email'] });
       if (!sent.length) throw new AppError('invalid', 'No phone or email to send a code to.');
     });
     await this.redis.multi().set(`sign:${id}`, sha256(code), 'EX', OTP_MINUTES * 60).del(`sign:${id}:tries`).exec();

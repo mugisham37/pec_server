@@ -20,6 +20,11 @@ import { allow, found, tenant, supervise } from '../access.js';
 import { OrdersService } from '../orders.service.js';
 import { orderTotal } from '../queries.js';
 import { PartiesService } from '../parties.service.js';
+import { ReturnsService } from '../returns.service.js';
+import { StockRepository } from '../stock.repository.js';
+import { CheckoutService } from '../../checkout/checkout.service.js';
+import type { SessionUser } from '../../shared/auth/session-user.js';
+import { paged } from './page.js';
 import { parse, parseLines, type Section } from './kit.js';
 import { newRef, RetailSupport, systemUser } from './support.js';
 
@@ -37,6 +42,9 @@ export class TradeService {
     private readonly parties: PartiesService,
     private readonly selling: SellingService,
     @InjectDrizzle() private readonly db: Database,
+    private readonly stock: StockRepository,
+    private readonly returnsService: ReturnsService,
+    private readonly checkout: CheckoutService,
   ) {}
 
   /** What a customer still owes on live orders. */
@@ -70,19 +78,17 @@ export class TradeService {
   };
 
   readonly quotes: Section = {
-    list: () =>
+    list: (_u, q) =>
       this.tx.withTx(async (tx) => {
-        const rows = await tx.select({ q: quotes, customer: customers.name }).from(quotes).innerJoin(customers, eq(customers.id, quotes.customerId)).orderBy(desc(quotes.createdAt)).limit(100);
-        return rows.map(({ q, customer }) => ({
-          id: q.ref,
-          ref: q.ref,
-          customer,
-          total: q.total,
-          validUntil: q.validUntil,
-          status: q.status,
-          orderRef: q.orderRef,
-          actions: q.status === 'sent' ? ['accept', 'decline', 'convert'] : q.status === 'accepted' ? ['convert'] : [],
-        }));
+        const page = await paged(
+          tx,
+          sql`select q.ref as id, q.ref, c.name as customer, q.total, q.valid_until as "validUntil", q.status, q.order_ref as "orderRef", q.created_at as "createdAt"
+              from commerce.quotes q join ecommerce.customers c on c.id = q.customer_id where q.company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'total', 'validUntil', 'customer'], fallback: '-createdAt', search: ['ref', 'customer', 'orderRef'], status: true, money: ['total'] },
+        );
+        for (const r of page.items) r.actions = r.status === 'sent' ? ['accept', 'decline', 'convert'] : r.status === 'accepted' ? ['convert'] : [];
+        return page;
       }),
     create: (user, body) => {
       allow(user, 'create');
@@ -162,19 +168,31 @@ export class TradeService {
   }
 
   readonly claims: Section = {
-    list: () =>
-      this.tx.withTx(async (tx) =>
-        (await tx.select().from(claims).orderBy(desc(claims.createdAt)).limit(200)).map((c) => ({ ...c, id: c.ref, actions: c.status === 'open' ? ['start', 'resolve', 'reject'] : c.status === 'in-progress' ? ['resolve', 'reject'] : [] })),
-      ),
+    list: (_u, q) =>
+      this.tx.withTx(async (tx) => {
+        const page = await paged(
+          tx,
+          sql`select ref as id, ref, order_ref as "orderRef", kind, note, serial, status, resolution, replacement_ref as "replacementRef", created_at as "createdAt"
+              from commerce.claims where company_id = ${tenant().companyId}`,
+          q,
+          { sorts: ['createdAt', 'ref', 'status'], fallback: '-createdAt', search: ['ref', 'orderRef', 'note', 'serial'], status: true },
+        );
+        for (const r of page.items) {
+          const open = r.status === 'open' || r.status === 'in-progress';
+          r.actions = open ? [...(r.status === 'open' ? ['start'] : []), ...(r.kind === 'exchange' ? ['replace'] : []), 'resolve', 'reject'] : [];
+        }
+        return page;
+      }),
     create: (user, body) => {
       allow(user, 'create');
       const input = parse(z.object({ orderRef: z.string(), kind: z.enum(['exchange', 'warranty', 'repair']), note: z.string().trim().min(3).max(500), serial: z.string().max(80).optional() }), body);
       return this.tx.withTx((tx) => this.openClaim(tx, input));
     },
-    verbs: Object.fromEntries(
-      (['start', 'resolve', 'reject'] as const).map((verb) => [
+    verbs: Object.fromEntries([
+      ['replace', (user: SessionUser, ref: string, body: Record<string, unknown>) => this.replace(user, ref, body)] as const,
+      ...(['start', 'resolve', 'reject'] as const).map((verb) => [
         verb,
-        (user, ref, body) => {
+        (user: SessionUser, ref: string, body: Record<string, unknown>) => {
           allow(user);
           const { resolution } = parse(z.object({ resolution: z.string().max(500).optional() }), body);
           if (verb !== 'start' && !resolution) throw new AppError('invalid', 'Say what was done.');
@@ -185,9 +203,64 @@ export class TradeService {
             return row;
           });
         },
-      ]),
-    ),
+      ] as const),
+    ]) as Section['verbs'],
   };
+
+  /** Goods come back, a new order goes out; the customer pays or is paid the difference. */
+  private async replace(user: SessionUser, ref: string, body: Record<string, unknown>) {
+    allow(user);
+    const input = parse(
+      z.object({ lines: z.string().max(5000), returns: z.string().max(5000).optional(), condition: z.enum(['restock', 'write-off']).default('restock'), method: z.enum(['momo', 'airtel', 'bank', 'cash']).default('momo') }),
+      body,
+    );
+    const plan = await this.tx.withTx(async (tx) => {
+      const claim = found((await tx.select().from(claims).where(eq(claims.ref, ref)).for('update'))[0], 'Claim');
+      if (claim.kind !== 'exchange' || (claim.status !== 'open' && claim.status !== 'in-progress')) throw new AppError('conflict', 'This claim is not an open exchange.');
+      const [customer] = await tx.select().from(customers).innerJoin(orders, eq(orders.customerId, customers.id)).where(eq(orders.id, claim.orderId)).then((r) => r.map((x) => x.customers));
+      const phone = this.support.phoneOf(customer);
+      if (!phone) throw new AppError('conflict', 'This customer has no phone number: refund through a return instead.');
+
+      const wanted = parseLines(input.lines);
+      const hits = await this.support.variantsBySku(tx, wanted.map((l) => l.sku));
+      const lines = wanted.map((l) => {
+        const { variant, product } = hits.get(l.sku)!;
+        return { variantId: variant.id, qty: l.qty, unitPrice: variant.price ?? product.price, name: product.name, allowNegative: product.allowNegativeStock };
+      });
+      // Checked before anything comes back, so a sold-out replacement changes nothing.
+      const free = await this.stock.free(tx, lines.map((l) => l.variantId));
+      const short = lines.find((l) => !l.allowNegative && (free.get(l.variantId) ?? 0) < l.qty);
+      if (short) throw new AppError('conflict', `Not enough ${short.name} in stock.`);
+
+      const bought = await this.orderService.returnableLines(tx, claim.orderId);
+      let back: { orderLineId: string; qty: number }[];
+      if (input.returns) {
+        const listed = parseLines(input.returns);
+        const coming = await this.support.variantsBySku(tx, listed.map((l) => l.sku));
+        back = listed.map((l) => {
+          const line = found(bought.find((b) => b.line.variantId === coming.get(l.sku)!.variant.id && b.left >= l.qty), `${l.qty} × ${l.sku} on this order`);
+          return { orderLineId: line.line.id, qty: l.qty };
+        });
+      } else back = bought.filter((b) => b.left > 0).map((b) => ({ orderLineId: b.line.id, qty: b.left }));
+      if (!back.length) throw new AppError('conflict', 'Everything on this order was already returned.');
+      return { claim, phone, lines, back };
+    });
+    const returned = await this.returnsService.exchange(user, { orderRef: plan.claim.orderRef, lines: plan.back, writeOff: input.condition === 'write-off', note: `Exchange ${ref}` });
+    const result = await this.checkout.replacement(user, {
+      originalRef: plan.claim.orderRef,
+      claimId: plan.claim.id,
+      creditCardId: returned.card.id,
+      lines: plan.lines.map(({ variantId, qty, unitPrice }) => ({ variantId, qty, unitPrice })),
+      phone: plan.phone,
+      method: input.method,
+    });
+    const resolution = `${returned.returnRef} returned (${returned.credit} RWF), replaced by ${result.orderRef}: ${result.due ? `customer pays ${result.due}` : `refund ${result.refunded}`} RWF`;
+    await this.tx.withTx(async (tx) => {
+      await tx.update(claims).set({ status: 'resolved', resolution }).where(eq(claims.id, plan.claim.id));
+      await this.support.audit('claim', plan.claim, ref, resolution);
+    });
+    return result;
+  }
 
   readonly promotions: Section = {
     list: async () =>

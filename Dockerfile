@@ -15,6 +15,10 @@ RUN pnpm install --frozen-lockfile --prod
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
+# The worker prints documents to PDF with it.
+RUN apk add --no-cache chromium ttf-dejavu
+# Signs Apple Wallet passes.
+RUN apk add --no-cache openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json migrate.mjs ./

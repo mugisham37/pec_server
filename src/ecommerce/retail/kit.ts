@@ -1,12 +1,14 @@
 import type { z } from 'zod';
 import type { SessionUser } from '../../shared/auth/session-user.js';
 import { AppError } from '../../shared/errors.js';
+import type { ListPage, ListQuery } from './page.js';
 
 export type Body = Record<string, unknown>;
 export type Row = Record<string, unknown> & { id: string };
 /** One screen section: `GET /{section}`, `POST /{section}`, `POST /{section}/{id}/{verb}`. */
 export type Section = {
-  list: (user: SessionUser) => Promise<Row[]>;
+  /** A plain array is for short setup lists; the controller slices it. */
+  list: (user: SessionUser, q: ListQuery) => Promise<Row[] | ListPage>;
   create?: (user: SessionUser, body: Body) => Promise<unknown>;
   verbs?: Record<string, (user: SessionUser, id: string, body: Body) => Promise<unknown>>;
 };
