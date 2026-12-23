@@ -4,7 +4,7 @@ import { z } from 'zod';
 const DEV_SECRETS = {
   SESSION_SECRET: 'dev-only-session-secret-change-me-00000000',
   CSRF_SECRET: 'dev-only-csrf-secret-change-me-000000000000',
-  /** Encrypts PII and TOTP secrets at rest. */
+  /** Encrypts PII at rest. */
   PII_KEY: 'dev-only-pii-key-change-me-0000000000000000',
   /** Signs ticket QR codes; rotating it voids every printed QR. */
   TICKET_QR_SECRET: 'dev-only-ticket-qr-secret-change-me-00000',

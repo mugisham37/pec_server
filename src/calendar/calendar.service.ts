@@ -118,7 +118,7 @@ export class CalendarService {
     return CompanyContext.run(found, async () => {
       const a = await this.tx.withTx((tx) => loadActor(tx, found.userId));
       if (a.status !== 'active') throw new AppError('not-found', 'Calendar not found.');
-      const user: SessionUser = { userId: a.id, companyId: found.companyId, role: a.role, departmentId: a.department ?? null, permissions: a.grants ?? {}, approvalLimit: 0, accessEndsAt: a.accessEndsAt ?? null, mfa: true };
+      const user: SessionUser = { userId: a.id, companyId: found.companyId, role: a.role, departmentId: a.department ?? null, permissions: a.grants ?? {}, approvalLimit: 0, accessEndsAt: a.accessEndsAt ?? null };
       const now = this.clock.now();
       return toIcs(await this.items(user, new Date(now.getTime() - 30 * DAY), new Date(now.getTime() + 180 * DAY)), now);
     });

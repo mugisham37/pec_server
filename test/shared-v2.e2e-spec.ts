@@ -9,7 +9,7 @@ import { PaymentsService } from '../src/payments/payments.service.js';
 import { PdfService } from '../src/shared/pdf/pdf.service.js';
 import { CompanyContext } from '../src/shared/tenancy.js';
 import { createFixture, emailOf } from './fixtures.js';
-import { boot, Client, PASSWORD, sql, totp } from './harness.js';
+import { boot, Client, PASSWORD, sql } from './harness.js';
 
 /** A customer signed in to the outside account through their invitation. */
 async function accountOf(
@@ -278,9 +278,6 @@ describe('shared platform flows (34-36) and payroll', () => {
     const [{ id: companyId }] = (await sql(`select id from platform.companies limit 1`)) as [{ id: string }];
     expect((await service(CommsProviders).for('sms', companyId)).name).toBe('simulator');
     const owner = await Client.signIn(app, 'owner@pec.rw', 'Owner-pass-2026');
-    const { uri } = await owner.post('/me/2fa/setup');
-    await owner.post('/me/2fa/enable', { code: totp(uri) });
-    await owner.get('/me');
     await owner.put('/api/platform/v1/providers', { companyId, capability: 'sms', provider: 'pindo', mode: 'live', credentials: { token: 'test' } });
     expect((await service(CommsProviders).for('sms', companyId)).name).toBe('pindo');
   });

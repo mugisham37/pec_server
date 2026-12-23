@@ -18,13 +18,9 @@ export type SessionUser = {
   /** null = unlimited, 0 = cannot approve. */
   approvalLimit: number | null;
   accessEndsAt: string | null;
-  mfa: boolean;
   platformRole?: PlatformRole;
   impersonating?: Impersonation;
 };
-
-export const MFA_ROLES: readonly RoleSlug[] = ['ceo', 'system-admin', 'finance-manager'];
-export const mfaRequired = (u: Pick<SessionUser, 'role' | 'platformRole'>) => !!u.platformRole || MFA_ROLES.includes(u.role);
 
 export const toPermissionUser = (u: SessionUser): PermissionUser => ({
   id: u.userId,

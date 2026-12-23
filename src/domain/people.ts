@@ -36,7 +36,6 @@ export const User = Base.extend({
   department: OperatingDepartment.optional(),
   title: z.string(),
   status: z.enum(["active", "invited", "suspended"]),
-  mfa: z.boolean(),
   managerId: Id.optional(),
   /** Overrides the role's approval limit when set. */
   approvalLimit: Money.optional(),

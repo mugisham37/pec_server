@@ -222,7 +222,7 @@ export class ApprovalsDeskService {
         rules: (home ? [] : await tx.select().from(approvalRules)).map((r) => ({ ...r, quotesAbove: r.quotesAbove === null ? null : Number(r.quotesAbove) })),
         users: await rows(
           people
-            ? sql`select id, name, title, role, department_id as department, status, mfa, manager_id as "managerId", approval_limit::text as "approvalLimit" from identity.users`
+            ? sql`select id, name, title, role, department_id as department, status, manager_id as "managerId", approval_limit::text as "approvalLimit" from identity.users`
             : sql`select id, name, role, department_id as department, status from identity.users where id in (${sql.join(named.map((id) => sql`${id}`), sql`, `)}) or role in ('finance-manager', 'ceo') or (role = 'department-manager' and department_id::text = ${user.departmentId ?? ''})`,
         ),
         delegations: delegationRows,

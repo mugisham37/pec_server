@@ -48,7 +48,7 @@ const z_uuid = z.uuid();
 
 /** Money already moved and was authorised when the intent was created: business services run as the company. */
 const actorFor = (intent: Intent): SessionUser =>
-  ({ userId: intent.createdBy ?? intent.id, companyId: intent.companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null, mfa: true }) as unknown as SessionUser;
+  ({ userId: intent.createdBy ?? intent.id, companyId: intent.companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null }) as unknown as SessionUser;
 
 const channelOf = (i: Intent): PaymentMethod => (i.method === 'manual' ? (i.metadata.channel ?? 'cash') : i.method);
 const kindOf = (i: Intent): OperationKind => (i.purpose === 'refund' ? 'refund' : i.direction === 'in' ? 'collect' : 'payout');

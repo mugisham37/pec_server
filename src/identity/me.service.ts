@@ -1,4 +1,4 @@
-import { MfaService, PasswordHasher, SessionService, SignInService } from '@nestjs/authentication';
+import { PasswordHasher, SessionService } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
@@ -6,7 +6,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or } from 'dri
 import type { z } from 'zod';
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.module.js';
-import { auditEvents, companies, companyProfile, delegations, notifications, platformUsers, sessions, trustedDevices, userPreferences, users } from '../database/schema/index.js';
+import { auditEvents, companies, companyProfile, delegations, notifications, platformUsers, sessions, userPreferences, users } from '../database/schema/index.js';
 import { TxService } from '../database/tx.service.js';
 import { can, grantFor, MODULES, type Module } from '../domain/permissions.js';
 import type { RoleSlug } from '../domain/people.js';
@@ -15,7 +15,7 @@ import { AuditService } from '../shared/audit/audit.service.js';
 import { NotifyService } from '../shared/notify/notify.service.js';
 import { blindIndex, decrypt, encrypt } from '../shared/auth/secrets.js';
 import { platformKey } from '../shared/auth/session-auth.js';
-import { assertCan, mfaRequired, toPermissionUser, type SessionUser } from '../shared/auth/session-user.js';
+import { assertCan, toPermissionUser, type SessionUser } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
 import { toPage } from '../shared/pagination.js';
@@ -46,8 +46,6 @@ export class MeService {
     private readonly clock: Clock,
     private readonly hasher: PasswordHasher,
     private readonly sessionService: SessionService,
-    private readonly signIns: SignInService,
-    private readonly mfa: MfaService,
     private readonly audit: AuditService,
     private readonly delegationsService: DelegationsService,
     private readonly notify: NotifyService,
@@ -70,7 +68,7 @@ export class MeService {
   }
 
   async get(me: SessionUser) {
-    const flags = { mfa: me.mfa, mfaEnrolmentRequired: !me.mfa && mfaRequired(me), platformRole: me.platformRole, impersonating: me.impersonating };
+    const flags = { platformRole: me.platformRole, impersonating: me.impersonating };
     if (!me.companyId) {
       const [admin] = await this.db.select().from(platformUsers).where(eq(platformUsers.id, me.userId));
       return { user: { id: admin.id, name: admin.name, email: admin.email }, company: null, permissions: null, ...flags };
@@ -101,7 +99,6 @@ export class MeService {
         department: me.departmentId,
         approvalLimit: me.approvalLimit,
         accessEndsAt: me.accessEndsAt,
-        twoStepEnabled: user.mfa,
         version: user.version,
       },
       company,
@@ -143,7 +140,6 @@ export class MeService {
     const others = (await this.sessionService.list(userKey)).filter((s) => s.id !== sessionId).length;
     await this.tx.withTx(async (tx) => {
       await tx.update(users).set({ passwordHash }).where(eq(users.id, me.userId));
-      await tx.delete(trustedDevices).where(eq(trustedDevices.userId, me.userId));
       await this.savePrefs(me, { passwordChangedAt: this.clock.now() });
       await this.record(me, 'Changed password');
     });
@@ -151,44 +147,9 @@ export class MeService {
     return { signedOut: others };
   }
 
-  /* second factor */
-
   async security(me: SessionUser) {
-    const userKey = this.key(me);
     const [prefs] = await this.tx.withTx((tx) => tx.select().from(userPreferences).where(eq(userPreferences.userId, me.userId)));
-    return {
-      twoStepEnabled: await this.mfa.isEnrolled(userKey),
-      backupCodesLeft: await this.mfa.remainingRecoveryCodes(userKey),
-      passwordChangedAt: prefs?.passwordChangedAt ?? null,
-    };
-  }
-
-  /** Replacing a working authenticator needs a session that already passed it. */
-  async setupTwoStep(me: SessionUser) {
-    const userKey = this.key(me);
-    const replace = await this.mfa.isEnrolled(userKey);
-    if (replace && !me.mfa) throw new AppError('forbidden', 'Sign in with your current authenticator first.');
-    const table = me.companyId ? users : platformUsers;
-    const [row] = await this.db.select({ email: table.email }).from(table).where(eq(table.id, me.userId));
-    return this.mfa.enroll(userKey, row.email, { replace });
-  }
-
-  /** The session id rotates here: the client calls GET /me again to get the new CSRF cookie. */
-  async enableTwoStep(me: SessionUser, code: string) {
-    const userKey = this.key(me);
-    if (!(await this.signIns.confirmMfa(userKey, code))) throw new AppError('invalid', "That code didn't work. Try the newest code from your app.");
-    await this.record(me, 'Turned on 2-step verification');
-    return { backupCodes: await this.mfa.generateRecoveryCodes(userKey) };
-  }
-
-  /** Codes are stored hashed: they can be replaced, never shown again. */
-  async backupCodes(me: SessionUser, otp: string, regenerate: boolean) {
-    const userKey = this.key(me);
-    if (!(await this.mfa.verifyTotp(userKey, otp))) throw new AppError('invalid', "That code didn't work. Use the newest code from your app.");
-    if (!regenerate) return { remaining: await this.mfa.remainingRecoveryCodes(userKey) };
-    const codes = await this.mfa.generateRecoveryCodes(userKey);
-    await this.record(me, 'Made new backup codes');
-    return { codes, remaining: codes.length };
+    return { passwordChangedAt: prefs?.passwordChangedAt ?? null };
   }
 
   /* sessions */
@@ -219,7 +180,6 @@ export class MeService {
       ip: s.ip,
       startedAt: s.createdAt,
       lastSeenAt: s.lastSeenAt,
-      trusted: s.trusted,
       current: s.tokenHash === current,
     }));
     return { items, nextCursor: null };
@@ -239,19 +199,6 @@ export class MeService {
     await this.sessionService.revokeAll(userKey, { except: current });
     if (count) await this.record(me, `Signed out of ${count} other sessions`);
     return { count };
-  }
-
-  async untrust(me: SessionUser, id: string) {
-    this.key(me);
-    const row = await this.session(me, id);
-    if (row.trustedDeviceId) {
-      const device = row.trustedDeviceId;
-      await this.tx.withTx(async (tx) => {
-        await tx.delete(trustedDevices).where(eq(trustedDevices.id, device));
-        await tx.update(sessions).set({ trusted: false, trustedDeviceId: null }).where(eq(sessions.trustedDeviceId, device));
-        await this.record(me, 'Stopped trusting a device');
-      });
-    }
   }
 
   /* preferences */

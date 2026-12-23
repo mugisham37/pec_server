@@ -153,7 +153,6 @@ export const UserPreferences = z.object({
   security: z
     .object({
       passwordChangedAt: IsoDateTime.optional(),
-      backupCodes: z.array(z.string()).optional(),
     })
     .optional(),
   updatedAt: IsoDateTime,

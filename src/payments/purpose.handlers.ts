@@ -180,7 +180,7 @@ export class PurposeHandlers implements OnModuleInit {
     if (!subject) return;
     const { companyId } = CompanyContext.require();
     // Authorised when the refund was approved; the worker only sends it.
-    const actor = { userId: p.notifyUserId, companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null, mfa: true } as unknown as SessionUser;
+    const actor = { userId: p.notifyUserId, companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null } as unknown as SessionUser;
     await CompanyContext.run({ companyId, userId: p.notifyUserId }, () =>
       this.tx.withTx(async () => {
         try {

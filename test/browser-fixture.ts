@@ -9,7 +9,7 @@ import type { Env } from '../src/config/env.js';
 import request from 'supertest';
 import { blindIndex, encrypt } from '../src/shared/auth/secrets.js';
 import { createFixture, emailOf } from './fixtures.js';
-import { boot, Client, PASSWORD, sql, totp } from './harness.js';
+import { boot, Client, PASSWORD, sql } from './harness.js';
 
 const OWNER = { email: 'owner@pec.rw', password: 'Owner-pass-2026' };
 
@@ -18,10 +18,10 @@ it('seeds the browser test company', async () => {
   await createFixture(app, OWNER, PASSWORD);
   const piiKey = app.get<ConfigService<Env, true>>(ConfigService, { strict: false }).get('PII_KEY', { infer: true });
   const day = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali' }).format(new Date(Date.now() + n * 86_400_000));
-  const state: Record<string, any> = { password: PASSWORD, owner: OWNER, cookies: {}, totp: {}, day: day(0) };
+  const state: Record<string, any> = { password: PASSWORD, owner: OWNER, cookies: {}, day: day(0) };
   const cookiesOf = (client: Client) => Object.fromEntries((client as unknown as { cookies: Map<string, string> }).cookies);
 
-  // Staff sessions; roles that need 2-step are enrolled here and the secret kept for the sign-in test.
+  // Staff sessions, signed in with email and password.
   const staff: Record<string, Client> = {};
   for (const [key, email, password] of [
     ...['ceo', 'finance', 'manager', 'events', 'store', 'door', 'staff'].map((k) => [k, emailOf(k), PASSWORD]),
@@ -29,11 +29,6 @@ it('seeds the browser test company', async () => {
   ] as [string, string, string][]) {
     const client = new Client(app);
     await client.post('/auth/sign-in', { email, password });
-    if (['ceo', 'finance', 'owner'].includes(key)) {
-      const setup = await client.post('/me/2fa/setup');
-      state.totp[key] = setup.uri ?? setup.otpauthUrl;
-      await client.post('/me/2fa/enable', { code: totp(state.totp[key]) });
-    }
     await client.get('/me');
     staff[key] = client;
     state.cookies[key] = cookiesOf(client);

@@ -23,7 +23,7 @@ export const newRef = (prefix: string, length = 8) => `${prefix}-${uuidv7().repl
 
 /** For work a customer, supplier or webhook starts: the staff permission check does not apply to them. */
 export const systemUser = (id: string) =>
-  ({ userId: id, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true }) as unknown as SessionUser;
+  ({ userId: id, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null }) as unknown as SessionUser;
 
 /** Lookups every retail service needs. */
 @Injectable()

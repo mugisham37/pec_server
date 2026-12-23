@@ -42,7 +42,7 @@ type Action = 'transfer' | 'name-change' | 'upgrade' | 'exchange' | 'refund';
 type Type = typeof ticketTypes.$inferSelect;
 
 /** Money and provider rules were checked when the intent was made; the buyer is acting on their own ticket. */
-const systemUser = (id: string) => ({ userId: id, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true }) as unknown as SessionUser;
+const systemUser = (id: string) => ({ userId: id, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null }) as unknown as SessionUser;
 const who = () => {
   const { companyId, userId } = CompanyContext.require();
   return { companyId, createdBy: userId };

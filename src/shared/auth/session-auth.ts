@@ -12,7 +12,7 @@ import { Clock } from '../clock.js';
 import { TtlCache } from '../ttl-cache.js';
 import type { SessionUser } from './session-user.js';
 
-export type Principal = Omit<SessionUser, 'mfa'>;
+export type Principal = SessionUser;
 
 declare module '@nestjs/authentication' {
   interface AuthenticationTypes {
@@ -20,7 +20,7 @@ declare module '@nestjs/authentication' {
   }
 }
 
-/** Session and MFA stores key platform users as `p:<id>`, company users by their id. */
+/** Session stores key platform users as `p:<id>`, company users by their id. */
 export const platformKey = (id: string) => `p:${id}`;
 export const platformId = (key: string) => (key.startsWith('p:') ? key.slice(2) : null);
 export const IMPERSONATION_MS = 60 * 60_000;

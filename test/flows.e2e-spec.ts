@@ -4,7 +4,7 @@ import { DiscoveryService, ModulesContainer } from '@nestjs/core';
 import pg from 'pg';
 import { ACCESS } from '../src/shared/auth/decorators.js';
 import { createFixture, emailOf } from './fixtures.js';
-import { boot, Client, PASSWORD, sql, totp } from './harness.js';
+import { boot, Client, PASSWORD, sql } from './harness.js';
 
 // Needs `pnpm db:up`. The tests share one fixture company and run in order.
 describe('PEC flows (e2e)', () => {
@@ -190,7 +190,7 @@ describe('PEC flows (e2e)', () => {
   it('the audit chain verifies after all of that', async () => {
     const result = await who.ceo.post('/audit-events/verify');
     expect(result).toMatchObject({ ok: true });
-    expect(result.count).toBeGreaterThan(50);
+    expect(result.count).toBeGreaterThan(40);
   });
 
   it('a stale If-Match is a conflict', async () => {
@@ -203,10 +203,6 @@ describe('PEC flows (e2e)', () => {
 
   it("another company sees none of the first company's records", async () => {
     const owner = await Client.signIn(app, 'owner@pec.rw', 'Owner-pass-2026');
-    // The platform owner enrols 2-step before reaching /platform.
-    const { uri } = await owner.post('/me/2fa/setup');
-    await owner.post('/me/2fa/enable', { code: totp(uri) });
-    await owner.get('/me');
     const company = await owner.post('/platform/companies', { name: 'Other Ltd', slug: 'other', tin: '999999999', owner: { name: 'Olive Other', email: 'olive@other.rw' } });
     // Stand in for the invite e-mail: same password as the first company's users.
     await sql(

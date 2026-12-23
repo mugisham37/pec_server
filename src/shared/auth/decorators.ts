@@ -6,8 +6,6 @@ import type { PlatformRole, SessionUser } from './session-user.js';
 export const ACCESS = 'pec:access';
 
 export type AccessOptions = {
-  /** Reachable by a role that must use 2FA but has not set it up yet (enrolment routes). */
-  beforeMfa?: boolean;
   /** Also reachable by a platform user that is not impersonating. */
   platform?: boolean;
 };
@@ -27,7 +25,7 @@ export const AccountRoute = () => applyDecorators(SkipAuthentication(), access({
 export const Can = (module: Module, action: Action, opts: AccessOptions = {}) => access({ kind: 'can', module, action, ...opts });
 /** Any signed-in company user acting on their own data. */
 export const SignedIn = (opts: AccessOptions = {}) => access({ kind: 'signed-in', ...opts });
-/** `/platform/*`: a platform role with a verified second factor. No roles = both. */
+/** `/platform/*`: a platform role. No roles = both. */
 export const PlatformOnly = (...roles: PlatformRole[]) =>
   access({ kind: 'platform', roles: roles.length ? roles : ['platform-owner', 'platform-support'] });
 

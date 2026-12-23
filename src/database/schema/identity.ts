@@ -23,7 +23,6 @@ export const users = identity.table(
     departmentId: departmentEnum(),
     title: text().notNull().default(''),
     status: userStatus().notNull().default('invited'),
-    mfa: boolean().notNull().default(false),
     managerId: uuid(),
     approvalLimit: money(),
     accessEndsAt: date(),
@@ -76,10 +75,6 @@ export const sessions = identity.table(
     lastSeenAt: ts().notNull().defaultNow(),
     expiresAt: ts().notNull(),
     revokedAt: ts(),
-    trusted: boolean().notNull().default(false),
-    trustedDeviceId: uuid(),
-    /** 'pending' | 'verified' once a second factor is involved. */
-    mfa: text(),
   },
   (t) => indexes(t),
 );
@@ -88,24 +83,6 @@ export const loginEvents = identity.table(
   'login_events',
   { ...base(), userId: userRef().notNull(), at: ts().notNull().defaultNow(), ip: text(), device: text(), success: boolean().notNull() },
   (t) => [...indexes(t), index().on(t.userId, t.at)],
-);
-
-export const trustedDevices = identity.table(
-  'trusted_devices',
-  { ...base(), userId: userRef().notNull(), tokenHash: text().notNull().unique(), label: text(), expiresAt: ts().notNull() },
-  (t) => indexes(t),
-);
-
-export const totpSecrets = identity.table(
-  'totp_secrets',
-  { ...base(), userId: userRef().notNull().unique(), secretEnc: text().notNull(), confirmedAt: ts(), pendingSecretEnc: text(), lastUsedStep: integer() },
-  (t) => indexes(t),
-);
-
-export const backupCodes = identity.table(
-  'backup_codes',
-  { ...base(), userId: userRef().notNull(), codeHash: text().notNull(), usedAt: ts() },
-  (t) => indexes(t),
 );
 
 export const delegations = identity.table(

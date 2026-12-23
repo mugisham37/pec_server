@@ -93,7 +93,7 @@ export async function createFixture(app: INestApplicationContext, owner: { email
       /** Runs `fn` as that person, so audit, numbering and ownership carry their id. */
       const as = <T>(key: string, fn: (user: SessionUser) => Promise<T>) => {
         const [, , role, departmentId = null] = PEOPLE.find(([k]) => k === key)!;
-        const user: SessionUser = { userId: ids[key]!, companyId, role, departmentId, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true };
+        const user: SessionUser = { userId: ids[key]!, companyId, role, departmentId, permissions: {}, approvalLimit: null, accessEndsAt: null };
         return CompanyContext.run({ companyId, userId: user.userId }, () => fn(user));
       };
 

@@ -24,7 +24,6 @@ import { SessionAuth } from './session-auth.js';
         },
         // Passkeys are offered to party accounts only (parties/account/security.service.ts).
         passkey: { rpId: new URL(config.get('SITE_ORIGIN', { infer: true })).hostname, rpName: 'PEC', origins: [config.get('SITE_ORIGIN', { infer: true })] },
-        mfa: { issuer: 'PEC', pendingTtl: '5m', recoveryCodes: 10, encryption: { keys: [config.get('PII_KEY', { infer: true })] } },
       }),
     }),
   ],

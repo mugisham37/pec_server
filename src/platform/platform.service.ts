@@ -1,4 +1,4 @@
-import { MfaService, SessionService } from '@nestjs/authentication';
+import { SessionService } from '@nestjs/authentication';
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, max, or } from 'drizzle-orm';
@@ -29,7 +29,6 @@ export class PlatformService {
     private readonly audit: AuditService,
     private readonly links: LinksService,
     private readonly sessions: SessionService,
-    private readonly mfa: MfaService,
     private readonly clock: Clock,
     private readonly bootstrap: CompanyBootstrapService,
     private readonly platformAudit: PlatformAuditService,
@@ -97,7 +96,7 @@ export class PlatformService {
     await this.company(companyId);
     const k = keyset(query.sort, { name: users.name, email: users.email, createdAt: users.createdAt }, 'name', users.id, query.cursor);
     const rows = await this.db
-      .select({ id: users.id, name: users.name, email: users.email, role: users.role, status: users.status, mfa: users.mfa, lastLoginAt: users.lastLoginAt, cursorKey: k.key })
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role, status: users.status, lastLoginAt: users.lastLoginAt, cursorKey: k.key })
       .from(users)
       .where(and(eq(users.companyId, companyId), isNull(users.revokedAt), query.status ? eq(users.status, query.status) : undefined, query.q ? or(ilike(users.name, `%${query.q}%`), ilike(users.email, `%${query.q}%`)) : undefined, k.after))
       .orderBy(...k.orderBy)
@@ -127,7 +126,7 @@ export class PlatformService {
   async admins(companyId: string) {
     await this.company(companyId);
     return this.db
-      .select({ id: users.id, name: users.name, email: users.email, role: users.role, status: users.status, mfa: users.mfa })
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role, status: users.status })
       .from(users)
       .where(and(eq(users.companyId, companyId), inArray(users.role, ['ceo', 'system-admin']), isNull(users.revokedAt)));
   }
@@ -165,16 +164,6 @@ export class PlatformService {
     await this.bus.bust();
     await this.record(id, me, { action: 'update', entity: 'company', entityId: id, before: { status: before.status }, after: { status }, reason });
     return this.company(id);
-  }
-
-  async resetTwoStep(me: SessionUser, companyId: string, userId: string, reason: string) {
-    const [user] = await this.db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.companyId, companyId)));
-    if (!user) throw new AppError('not-found', 'User not found.');
-    await this.mfa.disable(userId);
-    await this.db.update(users).set({ mfa: false }).where(eq(users.id, userId));
-    await this.bus.bust();
-    await this.sessions.revokeAll(userId);
-    await this.record(companyId, me, { action: 'update', entity: 'user', entityId: userId, reason: `2-step reset by platform: ${reason}` });
   }
 
   async listPlatformUsers(query: z.output<typeof platformUsersQuery>) {

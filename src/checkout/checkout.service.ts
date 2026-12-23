@@ -126,7 +126,7 @@ export class CheckoutService implements OnApplicationBootstrap {
   private async intent(purpose: 'shop-order' | 'ticket-order', orderId: string, method: PaymentMethod, phone: string, email?: string) {
     if (!this.payments) return null;
     // The buyer is paying for their own checkout: the staff permission check does not apply.
-    const system = { userId: orderId, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null, mfa: true } as unknown as SessionUser;
+    const system = { userId: orderId, companyId: CompanyContext.require().companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null } as unknown as SessionUser;
     const intent = await this.payments.createIntent(system, { purpose, subject: { type: purpose, id: orderId }, method, phone, email });
     // Cash and bank wait for a cashier to record them.
     if (method === 'momo' || method === 'airtel' || method === 'card') await this.payments.start(intent.id);

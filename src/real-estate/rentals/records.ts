@@ -37,7 +37,7 @@ export const listQuery = pageQuerySchema.extend({ status: z.string().max(30).opt
 /** For writes nobody on staff started (public site, account, jobs, provider success). Audit keeps who it was. */
 export const systemActor = (): SessionUser => {
   const { companyId, userId } = CompanyContext.require();
-  return { userId: userId ?? companyId, companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true } as SessionUser;
+  return { userId: userId ?? companyId, companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null } as SessionUser;
 };
 
 export async function add(tx: Tx, kind: string, prefix: string, values: Values & { status: string }): Promise<Rec> {

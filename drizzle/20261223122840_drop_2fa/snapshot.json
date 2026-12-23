@@ -1,0 +1,512 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "65df77bf-6b14-4267-b156-b6427f202eb0",
+  "prevIds": [
+    "fdb3a79d-059f-48a8-bc50-7022a899bfbe"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "backup_codes"
+      ],
+      "writes": [
+        "s|tbl|identity.backup_codes",
+        "n|tbl|identity.backup_codes",
+        "e|tbl|identity.backup_codes",
+        "n|rel|identity.backup_codes",
+        "n|type|identity.backup_codes"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "totp_secrets"
+      ],
+      "writes": [
+        "s|tbl|identity.totp_secrets",
+        "n|tbl|identity.totp_secrets",
+        "e|tbl|identity.totp_secrets",
+        "n|rel|identity.totp_secrets",
+        "n|type|identity.totp_secrets"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "identity",
+        "trusted_devices"
+      ],
+      "writes": [
+        "s|tbl|identity.trusted_devices",
+        "n|tbl|identity.trusted_devices",
+        "e|tbl|identity.trusted_devices",
+        "n|rel|identity.trusted_devices",
+        "n|type|identity.trusted_devices"
+      ],
+      "reads": [
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "identity",
+        "sessions",
+        "sessions_trusted_device_id_index"
+      ],
+      "writes": [
+        "s|idx|identity.sessions_trusted_device_id_index",
+        "n|idx|identity.sessions_trusted_device_id_index",
+        "e|idx|identity.sessions_trusted_device_id_index",
+        "n|rel|identity.sessions_trusted_device_id_index"
+      ],
+      "reads": [
+        "e|tbl|identity.sessions",
+        "n|sch|identity",
+        "e|col|identity.sessions.trusted_device_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "sessions",
+        "mfa"
+      ],
+      "writes": [
+        "s|col|platform.sessions.mfa",
+        "n|col|platform.sessions.mfa",
+        "e|col|platform.sessions.mfa"
+      ],
+      "reads": [
+        "n|tbl|platform.sessions",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "platform_users",
+        "totp_secret_enc"
+      ],
+      "writes": [
+        "s|col|platform.platform_users.totp_secret_enc",
+        "n|col|platform.platform_users.totp_secret_enc",
+        "e|col|platform.platform_users.totp_secret_enc"
+      ],
+      "reads": [
+        "n|tbl|platform.platform_users",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "platform_users",
+        "totp_pending_secret_enc"
+      ],
+      "writes": [
+        "s|col|platform.platform_users.totp_pending_secret_enc",
+        "n|col|platform.platform_users.totp_pending_secret_enc",
+        "e|col|platform.platform_users.totp_pending_secret_enc"
+      ],
+      "reads": [
+        "n|tbl|platform.platform_users",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "platform_users",
+        "totp_confirmed_at"
+      ],
+      "writes": [
+        "s|col|platform.platform_users.totp_confirmed_at",
+        "n|col|platform.platform_users.totp_confirmed_at",
+        "e|col|platform.platform_users.totp_confirmed_at"
+      ],
+      "reads": [
+        "n|tbl|platform.platform_users",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "platform_users",
+        "totp_last_step"
+      ],
+      "writes": [
+        "s|col|platform.platform_users.totp_last_step",
+        "n|col|platform.platform_users.totp_last_step",
+        "e|col|platform.platform_users.totp_last_step"
+      ],
+      "reads": [
+        "n|tbl|platform.platform_users",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "platform",
+        "platform_users",
+        "backup_code_hashes"
+      ],
+      "writes": [
+        "s|col|platform.platform_users.backup_code_hashes",
+        "n|col|platform.platform_users.backup_code_hashes",
+        "e|col|platform.platform_users.backup_code_hashes"
+      ],
+      "reads": [
+        "n|tbl|platform.platform_users",
+        "n|sch|platform"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "sessions",
+        "trusted"
+      ],
+      "writes": [
+        "s|col|identity.sessions.trusted",
+        "n|col|identity.sessions.trusted",
+        "e|col|identity.sessions.trusted"
+      ],
+      "reads": [
+        "n|tbl|identity.sessions",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "sessions",
+        "trusted_device_id"
+      ],
+      "writes": [
+        "s|col|identity.sessions.trusted_device_id",
+        "n|col|identity.sessions.trusted_device_id",
+        "e|col|identity.sessions.trusted_device_id"
+      ],
+      "reads": [
+        "n|tbl|identity.sessions",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "sessions",
+        "mfa"
+      ],
+      "writes": [
+        "s|col|identity.sessions.mfa",
+        "n|col|identity.sessions.mfa",
+        "e|col|identity.sessions.mfa"
+      ],
+      "reads": [
+        "n|tbl|identity.sessions",
+        "n|sch|identity"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "identity",
+        "users",
+        "mfa"
+      ],
+      "writes": [
+        "s|col|identity.users.mfa",
+        "n|col|identity.users.mfa",
+        "e|col|identity.users.mfa"
+      ],
+      "reads": [
+        "n|tbl|identity.users",
+        "n|sch|identity"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"identity\",\"backup_codes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"identity\",\"totp_secrets\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"identity\",\"trusted_devices\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"sessions\",\"mfa\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"platform_users\",\"totp_secret_enc\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"platform_users\",\"totp_pending_secret_enc\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"platform_users\",\"totp_confirmed_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"platform_users\",\"totp_last_step\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"platform\",\"platform_users\",\"backup_code_hashes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"company_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"code_hash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"backup_codes\",\"used_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"sessions\",\"trusted\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"sessions\",\"trusted_device_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"sessions\",\"mfa\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"company_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"secret_enc\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"confirmed_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"pending_secret_enc\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"totp_secrets\",\"last_used_step\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"company_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"created_by\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"token_hash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"label\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"trusted_devices\",\"expires_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"identity\",\"users\",\"mfa\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"backup_codes_company_id_created_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"backup_codes_user_id_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"sessions_trusted_device_id_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"totp_secrets_company_id_created_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"totp_secrets_user_id_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"trusted_devices_company_id_created_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"identity\",\"trusted_devices_user_id_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"backup_codes\",\"backup_codes_company_id_companies_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"backup_codes\",\"backup_codes_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"totp_secrets\",\"totp_secrets_company_id_companies_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"totp_secrets\",\"totp_secrets_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"trusted_devices\",\"trusted_devices_company_id_companies_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"identity\",\"trusted_devices\",\"trusted_devices_user_id_users_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"identity\",\"backup_codes\",\"backup_codes_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"identity\",\"totp_secrets\",\"totp_secrets_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"identity\",\"trusted_devices\",\"trusted_devices_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"identity\",\"totp_secrets\",\"totp_secrets_user_id_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"identity\",\"trusted_devices\",\"trusted_devices_token_hash_key\"]"
+    }
+  ]
+}

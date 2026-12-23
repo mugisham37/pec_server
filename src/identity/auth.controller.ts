@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { Public } from '../shared/auth/decorators.js';
 import { AuthService, type Http } from './auth.service.js';
-import { acceptInviteSchema, forgotSchema, resetSchema, signInSchema, token, verifySchema } from './identity.schemas.js';
+import { acceptInviteSchema, forgotSchema, resetSchema, signInSchema, token } from './identity.schemas.js';
 
 const limited = { default: { limit: 10, ttl: 60_000 } };
 
@@ -17,17 +17,6 @@ export class AuthController {
   @HttpCode(200)
   signIn(@Body({ schema: signInSchema }) body: z.output<typeof signInSchema>, @Req() req: Http['req'], @Res({ passthrough: true }) res: unknown) {
     return this.auth.signIn(body, { req, res });
-  }
-
-  @Get('2fa/pending')
-  pending(@Req() req: Http['req']) {
-    return this.auth.pendingSignIn({ req, res: undefined });
-  }
-
-  @Post('2fa/verify')
-  @HttpCode(200)
-  verify(@Body({ schema: verifySchema }) body: z.output<typeof verifySchema>, @Req() req: Http['req'], @Res({ passthrough: true }) res: unknown) {
-    return this.auth.verify(body, { req, res });
   }
 
   @Post('sign-out')

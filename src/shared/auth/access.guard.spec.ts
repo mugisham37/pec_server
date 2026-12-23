@@ -7,7 +7,7 @@ import type { Principal } from './session-auth.js';
 
 const base: Principal = { userId: 'u1', companyId: 'c1', role: 'accountant', departmentId: null, permissions: {}, approvalLimit: 0, accessEndsAt: null };
 
-function run(access: Access | undefined, user: Partial<Principal> = {}, req: { method?: string; csrf?: string; mfa?: string } = {}) {
+function run(access: Access | undefined, user: Partial<Principal> = {}, req: { method?: string; csrf?: string } = {}) {
   const guard = new AccessGuard(
     { getAllAndOverride: () => access } as never,
     { get: () => 'secret' } as never,
@@ -19,7 +19,7 @@ function run(access: Access | undefined, user: Partial<Principal> = {}, req: { m
     method: req.method ?? 'GET',
     headers: { 'x-csrf-token': req.csrf },
     user: { ...base, ...user },
-    session: { id: 's1', mfa: req.mfa },
+    session: { id: 's1' },
   };
   const context = { getHandler: () => null, getClass: () => null, switchToHttp: () => ({ getRequest: () => request }) };
   return () => guard.canActivate(context as unknown as ExecutionContext);
@@ -37,17 +37,15 @@ describe('AccessGuard', () => {
     await expect(run(signedIn, {}, { method: 'POST' })()).rejects.toThrow('CSRF');
     await expect(run(signedIn, {}, { method: 'POST', csrf: hmac('secret', 's1') })()).resolves.toBe(true);
   });
-  it('forces 2FA for mandatory roles except on enrolment routes', async () => {
-    await expect(run(view, { role: 'finance-manager' })()).rejects.toThrow('2-step');
-    await expect(run(view, { role: 'finance-manager' }, { mfa: 'verified' })()).resolves.toBe(true);
-    await expect(run({ kind: 'signed-in', beforeMfa: true }, { role: 'ceo' })()).resolves.toBe(true);
+  it('lets a platform owner reach platform routes without a second factor', async () => {
+    await expect(run({ kind: 'platform', roles: ['platform-owner'] }, { platformRole: 'platform-owner' })()).resolves.toBe(true);
   });
   it('keeps platform and company routes apart', async () => {
     await expect(run({ kind: 'platform', roles: ['platform-owner'] })()).rejects.toThrow('Platform access only');
-    await expect(run(view, { platformRole: 'platform-owner' }, { mfa: 'verified' })()).rejects.toThrow('No company');
+    await expect(run(view, { platformRole: 'platform-owner' })()).rejects.toThrow('No company');
   });
   it('blocks writes while impersonating read-only', async () => {
     const impersonating = { impersonationId: 'i', platformUserId: 'p', readOnly: true };
-    await expect(run({ kind: 'signed-in' }, { platformRole: 'platform-owner', impersonating }, { method: 'POST', csrf: hmac('secret', 's1'), mfa: 'verified' })()).rejects.toThrow('read-only');
+    await expect(run({ kind: 'signed-in' }, { platformRole: 'platform-owner', impersonating }, { method: 'POST', csrf: hmac('secret', 's1') })()).rejects.toThrow('read-only');
   });
 });

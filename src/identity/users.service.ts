@@ -47,7 +47,6 @@ export class UsersService {
       department: u.departmentId,
       title: u.title,
       status: u.status,
-      mfa: u.mfa,
       managerId: u.managerId,
       approvalLimit: u.approvalLimit,
       accessEndsAt: u.accessEndsAt,

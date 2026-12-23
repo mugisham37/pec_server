@@ -10,7 +10,7 @@ import { featureOfPath, FeatureService, isFeature } from '../features.js';
 import { AppError } from '../errors.js';
 import { ACCESS, type Access } from './decorators.js';
 import { hmac } from './secrets.js';
-import { mfaRequired, toPermissionUser, type SessionUser } from './session-user.js';
+import { toPermissionUser, type SessionUser } from './session-user.js';
 
 export const CSRF_HEADER = 'x-csrf-token';
 export const CSRF_COOKIE = 'pec_csrf';
@@ -39,7 +39,7 @@ export class AccessGuard implements CanActivate {
     // APP_GUARD order across modules isn't guaranteed: authenticate here so req.user is always set first.
     if (req.user === undefined) await this.authentication.canActivate(context);
     if (!req.user || !req.session) throw new AppError('forbidden', 'Sign in first.');
-    const user: SessionUser = { ...req.user, mfa: req.session.mfa === 'verified' };
+    const user: SessionUser = req.user;
     const unsafe = !SAFE.has(req.method);
     if (unsafe) {
       const expected = hmac(this.config.get('CSRF_SECRET', { infer: true }), req.session.id);
@@ -55,12 +55,10 @@ export class AccessGuard implements CanActivate {
   private authorize(access: Exclude<Access, { kind: 'public' | 'account' }>, user: SessionUser, unsafe: boolean) {
     if (access.kind === 'platform') {
       if (!user.platformRole || !access.roles.includes(user.platformRole)) throw new AppError('forbidden', 'Platform access only.');
-      if (!user.mfa) throw new AppError('forbidden', 'Platform access needs 2-step verification.');
       return;
     }
     if (user.platformRole && !user.impersonating && !access.platform) throw new AppError('forbidden', 'No company in this session.');
     if (user.impersonating?.readOnly && unsafe) throw new AppError('forbidden', 'This impersonation is read-only.');
-    if (!access.beforeMfa && !user.mfa && mfaRequired(user)) throw new AppError('forbidden', 'Set up 2-step verification to continue.');
     if (access.kind === 'can') {
       const result = check(toPermissionUser(user), access.module, access.action, { asOf: this.clock.today(), grants: user.permissions });
       if (!result.ok) throw new AppError('forbidden', `You can't do that (${result.reason}).`);

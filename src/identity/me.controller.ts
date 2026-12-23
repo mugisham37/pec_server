@@ -4,9 +4,7 @@ import { CurrentUser, SessionId, SignedIn } from '../shared/auth/decorators.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { AuthService, type Http } from './auth.service.js';
 import {
-  backupCodesSchema,
   changePasswordSchema,
-  codeSchema,
   delegatesQuery,
   displaySchema,
   inboxQuery,
@@ -23,7 +21,8 @@ import { MeService } from './me.service.js';
 import { UsersService } from './users.service.js';
 import { ifMatch } from './users.controller.js';
 
-const enrolment = { beforeMfa: true, platform: true };
+/** Platform users read their own profile and security too. */
+const anyone = { platform: true };
 
 @Controller('me')
 export class MeController {
@@ -34,7 +33,7 @@ export class MeController {
   ) {}
 
   @Get()
-  @SignedIn(enrolment)
+  @SignedIn(anyone)
   get(@CurrentUser() me: SessionUser, @SessionId() session: string, @Req() req: Http['req'], @Res({ passthrough: true }) res: unknown) {
     this.auth.setCsrf({ req, res }, session);
     return this.me.get(me);
@@ -54,30 +53,9 @@ export class MeController {
   }
 
   @Get('security')
-  @SignedIn(enrolment)
+  @SignedIn(anyone)
   security(@CurrentUser() me: SessionUser) {
     return this.me.security(me);
-  }
-
-  @Post('2fa/setup')
-  @HttpCode(200)
-  @SignedIn(enrolment)
-  setup(@CurrentUser() me: SessionUser) {
-    return this.me.setupTwoStep(me);
-  }
-
-  @Post('2fa/enable')
-  @HttpCode(200)
-  @SignedIn(enrolment)
-  enable(@CurrentUser() me: SessionUser, @Body({ schema: codeSchema }) body: z.output<typeof codeSchema>) {
-    return this.me.enableTwoStep(me, body.code);
-  }
-
-  @Post('2fa/backup-codes')
-  @HttpCode(200)
-  @SignedIn({ platform: true })
-  backupCodes(@CurrentUser() me: SessionUser, @Body({ schema: backupCodesSchema }) body: z.output<typeof backupCodesSchema>) {
-    return this.me.backupCodes(me, body.otp, body.regenerate);
   }
 
   @Get('sessions')
@@ -98,13 +76,6 @@ export class MeController {
   @SignedIn()
   revokeOthers(@CurrentUser() me: SessionUser, @SessionId() session: string) {
     return this.me.revokeOthers(me, session);
-  }
-
-  @Post('sessions/:id/untrust')
-  @HttpCode(204)
-  @SignedIn()
-  async untrust(@CurrentUser() me: SessionUser, @Param('id', { schema: uuid }) id: string) {
-    await this.me.untrust(me, id);
   }
 
   @Get('login-events')

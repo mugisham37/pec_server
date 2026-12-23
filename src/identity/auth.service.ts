@@ -1,25 +1,22 @@
-import { MfaService, PasswordHasher, SessionService, SignInService, type IssuedSession } from '@nestjs/authentication';
+import { PasswordHasher, SessionService, SignInService, type IssuedSession } from '@nestjs/authentication';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.module.js';
-import { companies, loginEvents, platformUsers, sessions, trustedDevices, users } from '../database/schema/index.js';
+import { companies, loginEvents, platformUsers, users } from '../database/schema/index.js';
 import { CSRF_COOKIE } from '../shared/auth/access.guard.js';
-import { blindIndex, encrypt, hmac, randomToken, sha256 } from '../shared/auth/secrets.js';
+import { blindIndex, encrypt, hmac, sha256 } from '../shared/auth/secrets.js';
 import { platformId, platformKey } from '../shared/auth/session-auth.js';
-import { mfaRequired } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
 import { REDIS } from '../shared/redis.module.js';
 import { LinksService } from './links.service.js';
 import { LockoutService } from './lockout.service.js';
 
-const TRUST_COOKIE = 'pec_trust';
-const TRUST_MS = 30 * 24 * 3_600_000;
 
 export type Http = { req: { headers: Record<string, string | string[] | undefined>; ip?: string }; res: unknown };
 
@@ -46,11 +43,6 @@ export const safeNext = (next?: string) => (next && /^\/(?![/\\])/.test(next) &&
 
 export const homeFor = (role: string) => (role === 'ceo' || role === 'finance-manager' ? '/dashboard' : role === 'door-staff' ? '/events/check-in' : '/');
 
-const readCookie = (header: string | string[] | undefined, name: string) =>
-  String(header ?? '')
-    .split(';')
-    .map((c) => c.trim().split('='))
-    .find(([k]) => k === name)?.[1];
 
 /** Everything here runs before (or without) a company session, so it uses the raw client. */
 @Injectable()
@@ -64,7 +56,6 @@ export class AuthService {
     private readonly hasher: PasswordHasher,
     private readonly signIns: SignInService,
     private readonly sessionService: SessionService,
-    private readonly mfa: MfaService,
     private readonly lockout: LockoutService,
     private readonly links: LinksService,
   ) {}
@@ -118,12 +109,7 @@ export class AuthService {
     const table = account.platform ? platformUsers : users;
     await this.db.update(table).set({ lastLoginAt: now }).where(eq(table.id, platformId(account.key) ?? account.key));
     this.setCsrf(http, issued.session.id);
-    const enrolled = issued.session.mfa === 'verified';
-    return {
-      status: 'ok' as const,
-      next: safeNext(next) ?? (account.platform ? '/platform' : homeFor(account.role)),
-      mfaEnrolmentRequired: !enrolled && mfaRequired({ role: account.role as never, platformRole: account.platform ? 'platform-owner' : undefined }),
-    };
+    return { status: 'ok' as const, next: safeNext(next) ?? (account.platform ? '/platform' : homeFor(account.role)) };
   }
 
   async signIn(input: { email: string; password: string; next?: string }, http: Http) {
@@ -141,67 +127,8 @@ export class AuthService {
     await this.lockout.clear(input.email);
     if (!account.active) return { status: 'deactivated' as const };
 
-    let issued = await this.signIns.signIn(account.key, { method: 'password' });
-    if (issued.session.mfa === 'pending') {
-      const trusted = await this.trustedDevice(account, http);
-      const rotated = trusted && (await this.sessionService.rotate(issued.session, { mfa: 'verified' }));
-      if (!rotated) return { status: '2fa' as const, maskedEmail: maskEmail(account.email) };
-      this.appendCookie(http, rotated.cookie);
-      await this.markTrusted(rotated.session.id, trusted);
-      issued = rotated;
-    }
+    const issued = await this.signIns.signIn(account.key, { method: 'password' });
     return this.signedIn(account, issued, http, input.next);
-  }
-
-  private async pending(http: Http) {
-    const session = await this.sessionService.validate(readCookie(http.req.headers.cookie, 'pec_session'));
-    return session?.mfa === 'pending' ? session : null;
-  }
-
-  async pendingSignIn(http: Http) {
-    const session = await this.pending(http);
-    const account = session && (await this.account(session.userId));
-    if (!session || !account) throw new AppError('not-found', 'No sign-in is waiting for a code.');
-    return { maskedEmail: maskEmail(account.email), expiresAt: session.expiresAt };
-  }
-
-  /** The library counts wrong codes (5 per 15 minutes) before checking them. */
-  async verify(input: { code: string; backup: boolean; trust: boolean; next?: string }, http: Http) {
-    const session = await this.pending(http);
-    const account = session && (await this.account(session.userId));
-    if (!account?.active) return { status: 'expired' as const };
-    const issued = await this.signIns.completeMfa(input.backup ? { recoveryCode: input.code.toUpperCase() } : { code: input.code });
-    if (!issued) {
-      await this.logLogin(account, false, http);
-      return { status: 'invalid' as const };
-    }
-    if (input.trust && !account.platform) await this.trust(account, issued.session.id, http);
-    const done = await this.signedIn(account, issued, http, input.next);
-    return input.backup ? { ...done, backupLeft: await this.mfa.remainingRecoveryCodes(account.key) } : done;
-  }
-
-  private async trustedDevice(account: Account, http: Http) {
-    const token = readCookie(http.req.headers.cookie, TRUST_COOKIE);
-    if (!token || account.platform) return undefined;
-    const [device] = await this.db
-      .select({ id: trustedDevices.id })
-      .from(trustedDevices)
-      .where(and(eq(trustedDevices.tokenHash, sha256(token)), eq(trustedDevices.userId, account.key), gt(trustedDevices.expiresAt, this.clock.now())));
-    return device?.id;
-  }
-
-  private markTrusted(tokenHash: string, trustedDeviceId: string) {
-    return this.db.update(sessions).set({ trusted: true, trustedDeviceId }).where(eq(sessions.tokenHash, tokenHash));
-  }
-
-  private async trust(account: Account, sessionId: string, http: Http) {
-    const token = randomToken();
-    const [device] = await this.db
-      .insert(trustedDevices)
-      .values({ companyId: account.companyId!, userId: account.key, tokenHash: sha256(token), expiresAt: new Date(this.clock.now().getTime() + TRUST_MS) })
-      .returning({ id: trustedDevices.id });
-    await this.markTrusted(sessionId, device.id);
-    this.appendCookie(http, `${TRUST_COOKIE}=${token}; Path=/; Max-Age=${TRUST_MS / 1000}; HttpOnly; Secure; SameSite=Lax`);
   }
 
   signOut() {
@@ -246,7 +173,6 @@ export class AuthService {
     await this.setPassword(account.key, password);
     await this.lockout.clear(account.email);
     await this.sessionService.revokeAll(account.key);
-    if (!account.platform) await this.db.delete(trustedDevices).where(eq(trustedDevices.userId, account.key));
   }
 
   private async invited(token: string) {

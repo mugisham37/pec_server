@@ -4,7 +4,7 @@ import { uuid } from '../identity/identity.schemas.js';
 import { CurrentUser, PlatformOnly } from '../shared/auth/decorators.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { AnnouncementsService } from './announcements.service.js';
-import { announcementSchema, companiesQuery, companyStatusSchema, createCompanySchema, impersonateSchema, modulesSchema, platformAuditQuery, platformRoleSchema, platformStatusSchema, platformUserSchema, platformUsersQuery, reasonSchema } from './platform.schemas.js';
+import { announcementSchema, companiesQuery, companyStatusSchema, createCompanySchema, impersonateSchema, modulesSchema, platformAuditQuery, platformRoleSchema, platformStatusSchema, platformUserSchema, platformUsersQuery } from './platform.schemas.js';
 import { PlatformService } from './platform.service.js';
 import { SystemHealthService } from './system-health.service.js';
 
@@ -106,17 +106,6 @@ export class PlatformController {
   @PlatformOnly('platform-owner')
   status(@CurrentUser() me: SessionUser, @Param('id', { schema: uuid }) id: string, @Body({ schema: companyStatusSchema }) body: z.output<typeof companyStatusSchema>) {
     return this.platform.setCompanyStatus(me, id, body.status, body.reason);
-  }
-
-  @Post('companies/:id/users/:userId/reset-2fa')
-  @HttpCode(204)
-  async resetTwoStep(
-    @CurrentUser() me: SessionUser,
-    @Param('id', { schema: uuid }) id: string,
-    @Param('userId', { schema: uuid }) userId: string,
-    @Body({ schema: reasonSchema }) body: z.output<typeof reasonSchema>,
-  ) {
-    await this.platform.resetTwoStep(me, id, userId, body.reason);
   }
 
   @Get('users')

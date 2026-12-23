@@ -30,7 +30,6 @@ export const token = z.string().min(20).max(100);
 
 /* auth */
 export const signInSchema = z.object({ email, password: z.string().min(1).max(200), next: z.string().max(500).optional() });
-export const verifySchema = z.object({ code: z.string().trim().min(6).max(64), backup: z.boolean().default(false), trust: z.boolean().default(false), next: z.string().max(500).optional() });
 export const forgotSchema = z.object({ email });
 export const resetSchema = z.object({ token, password });
 export const acceptInviteSchema = z.object({ name: fullName.optional(), phone: phone.optional(), password });
@@ -38,8 +37,6 @@ export const acceptInviteSchema = z.object({ name: fullName.optional(), phone: p
 /* me */
 export const updateMeSchema = z.strictObject({ name: fullName.optional(), phone: phone.optional(), title: z.string().trim().max(120).optional() });
 export const changePasswordSchema = z.object({ current: z.string().min(1).max(200), next: password });
-export const codeSchema = z.object({ code: z.string().trim().length(6) });
-export const backupCodesSchema = z.object({ otp: z.string().trim().length(6), regenerate: z.boolean().default(false) });
 export const displaySchema = z.object({
   language: z.enum(['en', 'fr', 'rw']),
   startPage: z.string().startsWith('/').max(100),

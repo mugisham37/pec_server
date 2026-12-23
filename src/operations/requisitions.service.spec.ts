@@ -3,7 +3,7 @@ import { Clock } from '../shared/clock.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { RequisitionsService } from './requisitions.service.js';
 
-const finance = { userId: 'f', companyId: 'c', role: 'finance-manager', departmentId: null, permissions: {}, approvalLimit: 5_000_000, accessEndsAt: null, mfa: true } as SessionUser;
+const finance = { userId: 'f', companyId: 'c', role: 'finance-manager', departmentId: null, permissions: {}, approvalLimit: 5_000_000, accessEndsAt: null } as SessionUser;
 const body = { accountId: 'a', method: 'bank' as const, date: '2026-12-22', reference: 'BK-1234' };
 
 function service(requisition: object) {

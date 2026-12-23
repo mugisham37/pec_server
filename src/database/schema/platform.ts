@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, jsonb, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, jsonb, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
 import { enumOf, companies, pk, platform, stamps, ts } from './common.js';
 
 export { companies, platform };
@@ -10,11 +10,6 @@ export const platformUsers = platform.table('platform_users', {
   name: text().notNull(),
   role: platformRole().notNull(),
   passwordHash: text(),
-  totpSecretEnc: text(),
-  totpPendingSecretEnc: text(),
-  totpConfirmedAt: ts(),
-  totpLastStep: integer(),
-  backupCodeHashes: text().array().notNull().default([]),
   status: text().notNull().default('active'),
   lastLoginAt: ts(),
   ...stamps(),
@@ -26,7 +21,6 @@ export const platformSessions = platform.table(
   {
     tokenHash: text().primaryKey(),
     platformUserId: uuid().notNull().references(() => platformUsers.id, { onDelete: 'cascade' }),
-    mfa: text(),
     ip: text(),
     device: text(),
     createdAt: ts().notNull(),

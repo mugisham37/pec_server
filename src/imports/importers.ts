@@ -76,7 +76,7 @@ export class Importers {
     const created: Created[] = [];
     const own = { companyId: run.companyId, createdBy: run.userId };
     // The import already passed `canImport`; the module services' own matrix check must not refuse it again.
-    const user: SessionUser = { userId: run.userId, companyId: run.companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null, mfa: true };
+    const user: SessionUser = { userId: run.userId, companyId: run.companyId, role: 'ceo', departmentId: null, permissions: {}, approvalLimit: null, accessEndsAt: null };
 
     // The services join this transaction, so one bad row rolls the whole import back.
     switch (type) {
