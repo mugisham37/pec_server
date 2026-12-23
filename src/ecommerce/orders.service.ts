@@ -16,6 +16,7 @@ import { NotifyService } from '../shared/notify/notify.service.js';
 import { NumberingService } from '../shared/numbering/numbering.service.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { SearchService } from '../shared/search/search.service.js';
+import { CompanyContext } from '../shared/tenancy.js';
 import { allow, assertVersion, DEPT, found, seesCost, tenant, UNDO_MINUTES } from './access.js';
 import { addMinutes, discountTooBig, hasBigDiscount, lineTotal, LIVE, moveBlocker, normalizeRwPhone, PIPELINE, totalOf } from './ecommerce.rules.js';
 import type { draftBody, ordersQuery, paymentBody, placeBody, riderBody } from './ecommerce.schemas.js';
@@ -81,6 +82,104 @@ export class OrdersService {
 
   private saleMoves(o: Order, lines: { variantId: string; qty: number }[], sign: 1 | -1, reason: 'sale' | 'cancel') {
     return lines.map((l) => ({ variantId: l.variantId, qty: sign * l.qty, reason, source: { type: 'order' as const, id: o.id } }));
+  }
+
+  /**
+   * An order from the shared checkout, priced there. It waits unpaid and unreserved (the checkout
+   * hold keeps the stock) until `confirmOnline`.
+   */
+  async createOnline(
+    tx: Tx,
+    input: {
+      lines: { variantId: string; qty: number; unitPrice: bigint }[];
+      discount: bigint;
+      discountReason?: string;
+      deliveryFee: bigint;
+      buyer: { name: string; phone: string; email?: string };
+      channel: Order['channel'];
+      method: Order['paymentMethod'];
+      pickup: boolean;
+      area: string;
+      address?: string;
+    },
+  ) {
+    const { companyId, userId } = CompanyContext.require();
+    const customerId = await this.parties.findOrCreateBuyer(tx, input.buyer, input.area);
+    const t = { companyId, createdBy: userId };
+    const ref = await this.numbering.next(tx, companyId, 'order');
+    const [o] = await tx
+      .insert(orders)
+      .values({
+        ...t,
+        ref,
+        customerId,
+        status: 'pending',
+        reserved: false,
+        channel: input.channel,
+        paymentMethod: input.method,
+        deliveryFee: input.deliveryFee,
+        discount: input.discount,
+        discountReason: input.discountReason,
+        pickup: input.pickup,
+        deliveryArea: input.area,
+        address: input.address,
+        payerPhone: input.buyer.phone,
+        smsConfirm: true,
+        placedAt: this.clock.now(),
+      })
+      .returning();
+    await tx.insert(orderLines).values(input.lines.map((l) => ({ ...t, orderId: o.id, ...l })));
+    await this.search.index(tx, { entityType: 'order', entityId: o.id, title: `${o.ref} · ${input.buyer.name}`, href: `/ecommerce/orders?order=${o.ref}`, module: 'ecommerce', departmentId: DEPT });
+    await this.record(o, `Online order ${ref} waiting for payment`, undefined, 'create');
+    return o;
+  }
+
+  /**
+   * Payment arrived for a checkout order: take the stock and book the sale. `ok: false` when the order
+   * can no longer be fulfilled, so the payment must be refunded.
+   */
+  async confirmOnline(tx: Tx, orderId: string, pay: { method: PaymentMethod; amount: bigint; reference?: string }) {
+    const o = found((await tx.select().from(orders).where(eq(orders.id, orderId)).for('update'))[0], 'Order');
+    if (o.paymentStatus === 'paid') return { ok: true as const, ref: o.ref };
+    if (o.status !== 'pending') return { ok: false as const, ref: o.ref, reason: `Order ${o.ref} is ${o.status}.` };
+    const money = await this.repo.plainLines(tx, o);
+    const total = totalOf(money);
+    if (pay.amount !== total) return { ok: false as const, ref: o.ref, reason: `Paid ${fmt(pay.amount)} but ${o.ref} costs ${fmt(total)} RWF.` };
+    let reserved = true;
+    try {
+      await this.stock.move(tx, this.saleMoves(o, money.lines, -1, 'sale'));
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'conflict') throw error;
+      reserved = false;
+    }
+    const customer = await this.customerOf(tx, o);
+    const transactionId = await this.finance.sale(tx, {
+      method: pay.method,
+      amount: total,
+      memo: `Order ${o.ref}`,
+      source: { type: 'order', id: o.id, ref: o.ref },
+      counterparty: customer?.name ?? 'Online customer',
+      reference: pay.reference,
+    });
+    const now = this.clock.now();
+    const next = await this.save(tx, o, {
+      paymentStatus: 'paid',
+      paidAt: now,
+      paymentRef: pay.reference,
+      transactionId,
+      reserved,
+      ...(reserved ? { status: 'confirmed' as const, confirmedAt: now } : { note: 'Paid, but stock ran out. Restock or refund.' }),
+    });
+    await this.sms(tx, customer?.phone, `PEC order ${o.ref} paid: ${fmt(total)} RWF. Thank you.`);
+    await this.record(next, `Online payment of ${fmt(total)} RWF for ${o.ref}`, { paymentStatus: ['unpaid', 'paid'] });
+    return { ok: true as const, ref: o.ref };
+  }
+
+  async expireOnline(tx: Tx, orderId: string) {
+    const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
+    if (!o || o.status !== 'pending' || o.paymentStatus !== 'unpaid') return;
+    const next = await this.save(tx, o, { status: 'cancelled', note: 'Cancelled: not paid in time' });
+    await this.record(next, `${o.ref} expired unpaid`, { status: ['pending', 'cancelled'] });
   }
 
   list(q: z.output<typeof ordersQuery>) {

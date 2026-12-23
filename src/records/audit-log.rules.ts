@@ -24,6 +24,7 @@ const GROUP_OF: Record<Module, string> = {
   notifications: 'admin',
   'audit-log': 'security',
   users: 'people',
+  parties: 'people',
   settings: 'settings',
   'settings.company': 'settings',
 };

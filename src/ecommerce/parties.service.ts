@@ -1,3 +1,4 @@
+import { linkParty } from '../parties/link.js';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
@@ -10,6 +11,8 @@ import { AuditService } from '../shared/audit/audit.service.js';
 import { blindIndex, decrypt, encrypt } from '../shared/auth/secrets.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { AppError } from '../shared/errors.js';
+import { uuidv7 } from '../shared/ids.js';
+import { CompanyContext } from '../shared/tenancy.js';
 import { SearchService } from '../shared/search/search.service.js';
 import { allow, DEPT, found, seesCost, tenant } from './access.js';
 import { LIVE, normalizeRwPhone, slugify } from './ecommerce.rules.js';
@@ -122,6 +125,23 @@ export class PartiesService {
     });
   }
 
+  /** The customer behind a checkout phone number, created on the first order. */
+  async findOrCreateBuyer(tx: Tx, buyer: { name: string; phone: string; email?: string }, area: string): Promise<string> {
+    const phone = normalizeRwPhone(buyer.phone);
+    if (!phone) throw new AppError('invalid', 'Enter a valid MTN or Airtel number (07X XXX XXXX).');
+    const key = this.config.get('PII_KEY', { infer: true });
+    const partyId = await linkParty(tx, key, { name: buyer.name, phone, email: buyer.email, role: 'customer' });
+    const bidx = blindIndex(key, phone.replaceAll(' ', ''));
+    const [known] = await tx.select({ id: customers.id }).from(customers).where(or(eq(customers.partyId, partyId), eq(customers.phoneBidx, bidx))).limit(1);
+    if (known) return known.id;
+    const { companyId, userId } = CompanyContext.require();
+    const [c] = await tx
+      .insert(customers)
+      .values({ companyId, createdBy: userId, partyId, slug: `${slugify(buyer.name)}-${uuidv7().slice(-8)}`, name: buyer.name, kind: 'person', email: buyer.email, phoneEnc: encrypt(key, phone), phoneBidx: bidx, address: `${area || 'Kigali'}, Kigali` })
+      .returning({ id: customers.id });
+    return c.id;
+  }
+
   createCustomer(user: SessionUser, input: z.output<typeof createCustomerBody>) {
     allow(user, 'create');
     const phone = input.phone ? normalizeRwPhone(input.phone) : null;
@@ -131,6 +151,7 @@ export class PartiesService {
     const key = this.config.get('PII_KEY', { infer: true });
     return this.tx.withTx(async (tx) => {
       const base = slugify(input.name);
+      const partyId = await linkParty(tx, key, { name: input.name, kind: tin ? 'company' : 'person', phone, email: input.email, tin, role: tin ? 'business-customer' : 'customer' });
       let c: Customer | undefined;
       for (let n = 1; !c; n++) {
         [c] = await tx
@@ -145,6 +166,7 @@ export class PartiesService {
             tin,
             address: `${input.area || 'Kigali'}, Kigali`,
             prefers: input.prefers,
+            partyId,
           })
           .onConflictDoNothing({ target: [customers.companyId, customers.slug] })
           .returning();
@@ -222,10 +244,11 @@ export class PartiesService {
     if (input.phone && !phone) throw new AppError('invalid', 'Enter a valid MTN or Airtel number (07X XXX XXXX).');
     return this.tx.withTx(async (tx) => {
       const { phone: _p, email, ...fields } = input;
+      const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: input.name, kind: 'company', phone, email, tin: input.tin, role: 'supplier' });
       // A duplicate name or TIN is a unique violation → 409.
       const [s] = await tx
         .insert(suppliers)
-        .values({ ...fields, ...tenant(), slug: slugify(input.name), contact: { ...(phone && { phone }), ...(email && { email }) } })
+        .values({ ...fields, partyId, ...tenant(), slug: slugify(input.name), contact: { ...(phone && { phone }), ...(email && { email }) } })
         .returning();
       await this.search.index(tx, { entityType: 'supplier', entityId: s.id, title: s.name, href: `/ecommerce/suppliers/${s.slug}`, module: 'ecommerce', departmentId: DEPT });
       await this.audit.record({ action: 'create', entity: 'supplier', entityId: s.id, entityRef: s.name, summary: `Added supplier ${s.name}` });

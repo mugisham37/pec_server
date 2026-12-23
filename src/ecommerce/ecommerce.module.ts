@@ -14,14 +14,17 @@ import { PurchasesService } from './purchases.service.js';
 import { ReportsService } from './reports.service.js';
 import { ReturnsService } from './returns.service.js';
 import { ShopController } from './shop.controller.js';
+import { StockController } from './stock.controller.js';
 import { StockRepository } from './stock.repository.js';
+import { StockService } from './stock.service.js';
 
 @Module({
   imports: [LedgerModule, FinanceModule],
-  controllers: [ShopController, OrdersController, PurchasesController],
+  controllers: [ShopController, OrdersController, PurchasesController, StockController],
   providers: [
     FinanceGateway,
     StockRepository,
+    StockService,
     OrdersRepository,
     ProductsService,
     InventoryService,
@@ -32,6 +35,6 @@ import { StockRepository } from './stock.repository.js';
     ReportsService,
     PaymentsHandlers,
   ],
-  exports: [OrdersService, ProductsService, PartiesService],
+  exports: [OrdersService, ProductsService, PartiesService, StockRepository, OrdersRepository],
 })
 export class EcommerceModule {}

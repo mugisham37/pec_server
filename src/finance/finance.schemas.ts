@@ -134,7 +134,9 @@ export const budgetSchema = z.object({
 export const statementSchema = z.object({
   period,
   statementClosing: Money.schema.optional(),
-  /** Omit to pull from the bank feed. */
+  /** A bank export instead of `lines`. */
+  file: z.object({ format: z.enum(['csv', 'mt940']), content: z.string().max(1_000_000) }).optional(),
+  /** Omit both to pull from the bank feed. */
   lines: z.array(z.object({ date, amount: Money.schema, description: text })).max(2000).optional(),
 });
 export const txIdSchema = z.object({ txId: uuid });

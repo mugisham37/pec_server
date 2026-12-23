@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Mailer } from '@nestjs/mail';
 import type { Redis } from 'ioredis';
+import { CommsService } from '../comms/comms.service.js';
 import type { Env } from '../config/env.js';
+import { CompanyContext } from '../shared/tenancy.js';
 import { REDIS } from '../shared/redis.module.js';
 import { randomToken, sha256 } from '../shared/auth/secrets.js';
 
@@ -20,6 +22,7 @@ export class LinksService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly config: ConfigService<Env, true>,
     private readonly mailer: Mailer,
+    private readonly comms: CommsService,
   ) {}
 
   async send(kind: LinkKind, subject: string, to: string) {
@@ -29,7 +32,10 @@ export class LinksService {
     await this.redis.multi().set(`link:${kind}:${hash}`, subject, 'EX', TTL[kind]).set(`link:${kind}:of:${subject}`, hash, 'EX', TTL[kind]).exec();
     const path = kind === 'invite' ? `invite/${token}` : `reset-password/${token}`;
     const subjectLine = kind === 'invite' ? 'Your PEC invite' : 'Reset your PEC password';
-    await this.mailer.send({ to, subject: subjectLine, text: `${this.config.get('APP_ORIGIN', { infer: true })}/${path}` });
+    const link = `${this.config.get('APP_ORIGIN', { infer: true })}/${path}`;
+    // Platform users and the signed-out reset have no company to record the message under.
+    if (!CompanyContext.get()) return void (await this.mailer.send({ to, subject: subjectLine, text: link }));
+    await this.comms.send('account.invite', { email: to }, { link }, undefined, { channels: ['email'], subject: subjectLine, text: link });
   }
 
   peek(kind: LinkKind, token: string) {

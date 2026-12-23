@@ -1,8 +1,10 @@
+import { parties } from './parties.js';
 import { boolean, date, integer, jsonb, snakeCase, text, unique, index, uuid } from 'drizzle-orm/pg-core';
 import { Customer, Order, OrderStatus, ProductCategory, Product, PurchaseOrder, Return, StockAdjustment, StockMovement } from '../../domain/ecommerce.js';
 import { enumOf, base, indexes, money, paymentMethodEnum, ts } from './common.js';
 import { bills, invoices, transactions } from './finance.js';
 import { users } from './identity.js';
+import { locations } from './locations.js';
 
 export const ecommerce = snakeCase.schema('ecommerce');
 export const productCategory = enumOf('product_category', ProductCategory.options);
@@ -25,7 +27,7 @@ export const stockAdjustmentStatus = enumOf('stock_adjustment_status', StockAdju
 
 export const suppliers = ecommerce.table(
   'suppliers',
-  { ...base(), slug: text().notNull(), name: text().notNull(), contact: jsonb().notNull().default({}), tin: text().notNull(), paymentTermsDays: integer().notNull(), leadTimeDays: integer() },
+  { ...base(), slug: text().notNull(), name: text().notNull(), contact: jsonb().notNull().default({}), tin: text().notNull(), paymentTermsDays: integer().notNull(), leadTimeDays: integer(), partyId: uuid().references(() => parties.id) },
   (t) => [...indexes(t), unique().on(t.companyId, t.slug), unique().on(t.companyId, t.tin)],
 );
 
@@ -62,8 +64,10 @@ export const variants = ecommerce.table(
 /** Append-only; stock on hand = sum(qty). */
 export const stockMovements = ecommerce.table(
   'stock_movements',
-  { ...base(), variantId: uuid().notNull().references(() => variants.id), qty: integer().notNull(), reason: stockReason().notNull(), at: ts().notNull().defaultNow(), sourceType: text(), sourceId: uuid(), byId: uuid().references(() => users.id), note: text() },
-  (t) => [...indexes(t), index().on(t.companyId, t.variantId, t.at)],
+  { ...base(), variantId: uuid().notNull().references(() => variants.id), qty: integer().notNull(), reason: stockReason().notNull(), at: ts().notNull().defaultNow(), sourceType: text(), sourceId: uuid(), byId: uuid().references(() => users.id), note: text(),
+    /** Null only on rows written before stock had locations. */
+    locationId: uuid().references(() => locations.id), unitCost: money() },
+  (t) => [...indexes(t), index().on(t.companyId, t.variantId, t.at), index().on(t.companyId, t.sourceId)],
 );
 
 export const stockAdjustments = ecommerce.table(
@@ -74,7 +78,7 @@ export const stockAdjustments = ecommerce.table(
 
 export const customers = ecommerce.table(
   'customers',
-  { ...base(), slug: text().notNull(), name: text().notNull(), kind: customerKind().notNull(), email: text(), phoneEnc: text(), phoneBidx: text(), tin: text(), address: text().notNull().default(''), prefers: paymentMethodEnum() },
+  { ...base(), slug: text().notNull(), name: text().notNull(), kind: customerKind().notNull(), email: text(), phoneEnc: text(), phoneBidx: text(), tin: text(), address: text().notNull().default(''), prefers: paymentMethodEnum(), partyId: uuid().references(() => parties.id) },
   (t) => [...indexes(t), unique().on(t.companyId, t.slug), index().on(t.companyId, t.phoneBidx)],
 );
 

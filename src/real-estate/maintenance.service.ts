@@ -17,6 +17,7 @@ import { AppError } from '../shared/errors.js';
 import { NumberingService } from '../shared/numbering/numbering.service.js';
 import { SearchService } from '../shared/search/search.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
+import { syncWorkItem } from '../work/work-sync.js';
 import { BookRepository, found, type Book, type TicketRow } from './book.repository.js';
 import { assertRe, bump, byKey, current, DEPT, searchable, updated } from './common.js';
 import type * as s from './real-estate.schemas.js';
@@ -142,6 +143,26 @@ export class MaintenanceService {
     return undo && undo.byId === userId && this.clock.now().getTime() - Date.parse(undo.at) < 3_000 ? undo : undefined;
   }
 
+  private async work(tx: Tx, t: Ticket) {
+    const workItemId = await syncWorkItem(tx, {
+      companyId: t.companyId,
+      createdBy: t.createdBy,
+      type: 'maintenance',
+      entityType: 'maintenance',
+      entityId: t.id,
+      departmentId: DEPT,
+      title: `${t.ref} · ${t.title}`,
+      description: t.description,
+      assigneeUserId: t.assigneeId,
+      status: t.status,
+      priority: t.priority,
+      dueAt: t.dueAt ? new Date(at(t.dueAt, '23:59')) : null,
+      slaDueAt: t.dueAt ? new Date(at(t.dueAt, '23:59')) : null,
+      completedAt: t.resolvedAt,
+    });
+    if (t.workItemId !== workItemId) await tx.update(maintenanceTickets).set({ workItemId }).where(eq(maintenanceTickets.id, t.id));
+  }
+
   private out({ companyId: _, undo: _u, ...t }: Ticket) {
     return t;
   }
@@ -180,6 +201,7 @@ export class MaintenanceService {
           dueAt: addDays(this.clock.today(), v.SLA_DAYS[input.priority]),
         })
         .returning();
+      await this.work(tx, row!);
       await this.audit.record({ action: 'create', entity: 'maintenance', entityId: row!.id, entityRef: ref, summary: `Reported ${row!.title} · ${where}` });
       await searchable(this.search, tx, 'maintenance', row!.id, `${ref} · ${row!.title}`, `/real-estate/maintenance/${ref}`, where);
       return { ticket: this.out(row!), where };
@@ -207,6 +229,7 @@ export class MaintenanceService {
           .where(current(maintenanceTickets, t.id, match))
           .returning(),
       );
+      await this.work(tx, after);
       await this.audit.record({ action: 'update', entity: 'maintenance', entityId: t.id, entityRef: t.ref, summary: who ? `Assigned ${t.ref} to ${who}` : `Updated ${t.ref}`, ...(status !== t.status && { diff: { status: [t.status, status] } }) });
       return { before: this.out(t), after: this.out(after), assigneeName: who };
     });
@@ -224,6 +247,7 @@ export class MaintenanceService {
         .set({ status, ...(status === 'open' && { assigneeId: null }), undo: this.justChanged(t, user.userId) ?? undoOf(t, user.userId, this.clock.now()), version: bump(maintenanceTickets.version) })
         .where(eq(maintenanceTickets.id, t.id))
         .returning();
+      await this.work(tx, row!);
       await this.audit.record({ action: 'update', entity: 'maintenance', entityId: t.id, entityRef: t.ref, summary: `Moved ${t.ref} to ${status}`, diff: { status: [t.status, status] } });
       return { before: this.out(t), after: this.out(row!) };
     });
@@ -242,6 +266,7 @@ export class MaintenanceService {
         .set({ ...previous, estCost: estCost === null ? null : BigInt(estCost), undo: null, version: bump(maintenanceTickets.version) })
         .where(eq(maintenanceTickets.id, t.id))
         .returning();
+      await this.work(tx, row!);
       await this.audit.record({ action: 'update', entity: 'maintenance', entityId: t.id, entityRef: t.ref, summary: `Undid the last change to ${t.ref}` });
       return this.out(row!);
     });
@@ -283,6 +308,7 @@ export class MaintenanceService {
         .set({ status: 'done', resolvedAt: this.clock.now(), cost: input.cost, chargeTo: input.chargeTo, vendor: vendor ?? null, ...(billId && { billId }), undo: null, version: bump(maintenanceTickets.version) })
         .where(eq(maintenanceTickets.id, t.id))
         .returning();
+      await this.work(tx, row!);
       const toLandlord = input.chargeTo === 'landlord' && input.cost > 0n;
       await this.audit.record({
         action: 'update',

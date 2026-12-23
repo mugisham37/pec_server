@@ -4,6 +4,8 @@ import type { z } from 'zod';
 import type { Tx } from '../../database/database.module.js';
 import { accounts, bankStatementLines, reconciliations, transactions } from '../../database/schema/finance.js';
 import { users } from '../../database/schema/identity.js';
+import { paymentIntents } from '../../database/schema/payments.js';
+import { statementParsers } from '../../providers/statements.js';
 import { TxService } from '../../database/tx.service.js';
 import { addDays, daysBetween, periodEnd, periodOf, periodStart } from '../../domain/dates.js';
 import { BankFeedAdapter } from '../../shared/adapters/adapters.js';
@@ -21,9 +23,16 @@ const signed = (t: { direction: 'in' | 'out'; amount: bigint }) => (t.direction 
 type StatementLine = { date: string; amount: bigint; description: string };
 
 /** Pairs each bank line with the closest unused book line of the same signed amount within 3 days. */
-export function autoMatch(lines: StatementLine[], books: { id: string; date: string; direction: 'in' | 'out'; amount: bigint }[]) {
+export function autoMatch(lines: StatementLine[], books: { id: string; date: string; direction: 'in' | 'out'; amount: bigint; refs?: string[] }[]) {
   const used = new Set<string>();
-  return lines.map((l) => {
+  // First the lines that name a transaction (provider or bank reference), so date guessing can't take it.
+  const named = lines.map((l) => {
+    const hit = books.find((t) => !used.has(t.id) && signed(t) === l.amount && t.refs?.some((r) => r.length >= 6 && l.description.includes(r)));
+    if (hit) used.add(hit.id);
+    return hit?.id;
+  });
+  return lines.map((l, i) => {
+    if (named[i]) return named[i];
     const best = books
       .filter((t) => !used.has(t.id) && signed(t) === l.amount && Math.abs(daysBetween(l.date, t.date)) <= 3)
       .sort((a, b) => Math.abs(daysBetween(l.date, a.date)) - Math.abs(daysBetween(l.date, b.date)))[0];
@@ -222,7 +231,7 @@ export class ReconciliationService {
     const { period } = input;
     const start = periodStart(period);
     const yesterday = addDays(this.clock.today(), -1);
-    let lines = input.lines;
+    let lines = input.lines ?? (input.file && statementParsers[input.file.format].parse(input.file.content));
     if (!lines) {
       const [account] = await this.tx.withTx((tx) => tx.select().from(accounts).where(eq(accounts.id, accountId)));
       // Outside provider: called between transactions.
@@ -246,7 +255,16 @@ export class ReconciliationService {
       const taken = books.length
         ? await tx.select({ id: bankStatementLines.matchedTransactionId }).from(bankStatementLines).where(inArray(bankStatementLines.matchedTransactionId, books.map((b) => b.id)))
         : [];
-      const matches = autoMatch(rows, books.filter((b) => !taken.some((t) => t.id === b.id)));
+      // Statements carry the provider's reference; the books carry ours. Payment intents know both.
+      const intents = await tx
+        .select({ providerRef: paymentIntents.providerRef, metadata: paymentIntents.metadata })
+        .from(paymentIntents)
+        .where(and(eq(paymentIntents.accountId, accountId), eq(paymentIntents.status, 'succeeded')));
+      const provider = new Map(intents.map((i) => [i.metadata.reference, i.providerRef]));
+      const matches = autoMatch(
+        rows,
+        books.filter((b) => !taken.some((t) => t.id === b.id)).map((b) => ({ ...b, refs: [b.reference, provider.get(b.reference)].filter((r): r is string => !!r) })),
+      );
       const seen = new Map<string, number>();
       await tx.insert(bankStatementLines).values(
         rows.map((l, i) => {

@@ -58,7 +58,8 @@ export class StorageService {
 
   /** Server-generated files (certificates). Call BEFORE opening the transaction. */
   async put(body: Buffer, mime: string): Promise<VerifiedUpload> {
-    assertAllowed(mime, body.length);
+    // HTML is only ever generated here, never uploaded; downloads are served as attachments.
+    if (mime !== 'text/html') assertAllowed(mime, body.length);
     const storageKey = `${CompanyContext.require().companyId}/generated/${uuidv7()}`;
     await this.disk.put(storageKey, body, { contentType: mime });
     return { storageKey, mime, sizeBytes: body.length };

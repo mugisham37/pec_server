@@ -296,7 +296,8 @@ export class PurchasesService implements OnModuleInit {
       const received = lines.map((pl) => {
         const r = input.lines.find((x) => x.variantId === pl.variantId) ?? { arrived: 0, damaged: 0 };
         const good = r.arrived - r.damaged;
-        return { ...pl, good, damaged: r.damaged, receivedQty: pl.receivedQty + good, damagedQty: pl.damagedQty + r.damaged };
+        const track = input.lines.find((x) => x.variantId === pl.variantId);
+        return { ...pl, good, batch: track?.batch, serials: track?.serials, damaged: r.damaged, receivedQty: pl.receivedQty + good, damagedQty: pl.damagedQty + r.damaged };
       });
       for (const l of received)
         await tx.update(purchaseOrderLines).set({ receivedQty: l.receivedQty, damagedQty: l.damagedQty }).where(eq(purchaseOrderLines.id, l.id));
@@ -305,7 +306,7 @@ export class PurchasesService implements OnModuleInit {
       const status = short === 0 || !input.backOrder ? ('received' as const) : ('partially-received' as const);
       await this.stock.move(
         tx,
-        received.map((l) => ({ variantId: l.variantId, qty: l.good, reason: 'receive' as const, source: { type: 'purchase-order' as const, id: po.id }, note: input.note || undefined })),
+        received.map((l) => ({ variantId: l.variantId, qty: l.good, reason: 'receive' as const, unitCost: l.unitCost, locationId: input.locationId, batch: l.batch, serials: l.serials, source: { type: 'purchase-order' as const, id: po.id }, note: input.note || undefined })),
       );
       const amounts = receiptBill(received);
       const [supplier] = await tx.select().from(suppliers).where(eq(suppliers.id, po.supplierId));

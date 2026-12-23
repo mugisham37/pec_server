@@ -6,6 +6,8 @@ import type { Job, Queue } from 'bullmq';
 import { eq, lt } from 'drizzle-orm';
 import type { Database } from '../database/database.module.js';
 import { companies, platformSessions, sessions } from '../database/schema/index.js';
+import { KpiService } from '../analytics/kpi.service.js';
+import { CheckoutService } from '../checkout/checkout.service.js';
 import { LateFeesService } from '../real-estate/late-fees.service.js';
 import { ApprovalsService } from '../shared/approvals/approvals.service.js';
 import { Clock } from '../shared/clock.js';
@@ -31,6 +33,8 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly clock: Clock,
     private readonly jobs: CompanyJobs,
     private readonly lateFees: LateFeesService,
+    private readonly checkout: CheckoutService,
+    private readonly kpis: KpiService,
     private readonly approvals: ApprovalsService,
     private readonly deadLetters: OutboxDeadLetters,
   ) {
@@ -47,7 +51,9 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     const name = job.name as JobName;
     if (name === 'cleanup') return this.cleanup();
     const run: Record<Exclude<JobName, 'cleanup'>, (companyId: string) => Promise<unknown>> = {
+      'checkout-expiry': () => this.checkout.expire(),
       'late-fees': () => this.lateFees.run(),
+      'kpi-snapshots': () => this.kpis.snapshot(),
       'approval-escalation': () => this.approvals.escalateOverdue(),
       'approval-reminders': () => this.approvals.remindDue(),
       'tax-deadlines': () => this.jobs.taxDeadlines(),

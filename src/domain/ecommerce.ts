@@ -50,7 +50,7 @@ export const StockMovement = z.object({
   id: Id,
   variantId: Id,
   qty: z.number().int(),
-  reason: z.enum(["opening", "sale", "receive", "adjust", "return", "write-off", "cancel"]),
+  reason: z.enum(["opening", "sale", "receive", "adjust", "return", "write-off", "cancel", "transfer"]),
   at: IsoDateTime,
   source: z.object({ type: z.enum(["order", "purchase-order", "return", "adjustment"]), id: Id }).optional(),
   byId: Id.optional(),

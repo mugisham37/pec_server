@@ -16,7 +16,7 @@ export const MODULES = [
   "transactions", "invoices", "accounts", "budgets", "reconciliation", "reports",
   "requisitions", "approvals",
   "taxes", "contracts",
-  "documents", "notifications", "audit-log",
+  "documents", "notifications", "audit-log", "parties",
   "users", "settings", "settings.company", "settings.taxes",
 ] as const;
 export type Module = (typeof MODULES)[number];
@@ -26,7 +26,7 @@ export const MODULE_LABELS: Record<Module, string> = {
   transactions: "Income & expenses", invoices: "Invoices & bills", accounts: "Bank accounts & balances",
   budgets: "Budgets", reconciliation: "Reconciliation & month-end close", reports: "Reports",
   requisitions: "Requisitions", approvals: "Approvals", taxes: "Taxes", contracts: "Contracts",
-  documents: "Documents", notifications: "Notifications", "audit-log": "Audit log",
+  documents: "Documents", notifications: "Notifications", "audit-log": "Audit log", parties: "People",
   users: "Users & roles", settings: "Settings",
   "settings.company": "Company profile, departments & numbering", "settings.taxes": "Tax settings",
 };
@@ -67,11 +67,12 @@ export const MATRIX: Record<RoleSlug, Record<Module, Grant>> = {
     accounts: "full+dx", reconciliation: "view+ax", reports: "view+x", approvals: "view+a",
     taxes: "edit+ax", documents: "full+dx", notifications: "own", users: "full+d", settings: "edit", "audit-log": "view+x",
     "settings.company": "edit", "settings.taxes": "edit",
+    parties: "full+dx",
   }),
   "system-admin": all("none", {
     "real-estate": "view", events: "view", ecommerce: "view", documents: "view+d",
     notifications: "own", users: "full+d", settings: "edit", "audit-log": "view",
-    "settings.company": "edit", "settings.taxes": "view",
+    "settings.company": "edit", "settings.taxes": "view", parties: "view+dx",
   }),
   "finance-manager": all("none", {
     "real-estate": "view+x", events: "view+x", ecommerce: "view+x",
@@ -79,24 +80,24 @@ export const MATRIX: Record<RoleSlug, Record<Module, Grant>> = {
     reconciliation: "edit+x", reports: "view+x", requisitions: "edit+x", approvals: "view+a",
     taxes: "edit+x", contracts: "edit+x", documents: "edit+x", notifications: "own",
     users: "view", settings: "edit", "audit-log": "view",
-    "settings.company": "view", "settings.taxes": "edit",
+    "settings.company": "view", "settings.taxes": "edit", parties: "view+x",
   }),
   accountant: all("none", {
     "real-estate": "view", events: "view", ecommerce: "view",
     transactions: "edit+x", invoices: "edit+x", accounts: "view+x", budgets: "view",
     reconciliation: "edit", reports: "view+x", requisitions: "own", taxes: "edit",
     contracts: "view", documents: "edit", notifications: "own",
-    "audit-log": "view@o", "settings.taxes": "view",
+    "audit-log": "view@o", "settings.taxes": "view", parties: "view",
   }),
   "department-manager": all("none", {
     "real-estate": "department+dx", events: "department+dxcs", ecommerce: "department+dx",
     transactions: "view@d", invoices: "department", budgets: "view@d", reports: "view@d",
     requisitions: "department", approvals: "view@d+a", contracts: "department",
-    documents: "department", notifications: "own", users: "view@d", "audit-log": "view@o",
+    documents: "department", notifications: "own", users: "view@d", "audit-log": "view@o", parties: "edit+dx",
   }),
   "department-staff": all("none", {
     "real-estate": "department", events: "department+cs", ecommerce: "department",
-    requisitions: "own", contracts: "view@d", documents: "own", notifications: "own", "audit-log": "view@o",
+    requisitions: "own", contracts: "view@d", documents: "own", notifications: "own", "audit-log": "view@o", parties: "edit",
   }),
   "door-staff": all("none", { events: "view@d+cs", notifications: "own", "audit-log": "view@o" }),
   auditor: all("view+x", { approvals: "view", notifications: "own", users: "none", settings: "view" }),

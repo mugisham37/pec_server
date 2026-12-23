@@ -1,4 +1,5 @@
 /** Tenants, leases, rent charges and receipts, arrears, reminders and the S08 overview. */
+import { linkParty } from '../parties/link.js';
 import { Injectable } from '@nestjs/common';
 import { and, eq, gte, inArray, isNull, lte, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
@@ -10,7 +11,6 @@ import { addDays, addMonths, at, lastPeriods, periodEnd, periodOf } from '../dom
 import { rentSchedule } from '../domain/rules.js';
 import { LEDGER } from '../finance/ledger/accounts.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
-import { AirtelAdapter, MomoAdapter, type MobileMoneyAdapter } from '../shared/adapters/adapters.js';
 import { AuditService } from '../shared/audit/audit.service.js';
 import { blindIndex, encrypt } from '../shared/auth/secrets.js';
 import { assertCan, type SessionUser } from '../shared/auth/session-user.js';
@@ -51,8 +51,6 @@ export class LeasesService {
     private readonly numbering: NumberingService,
     private readonly ledger: LedgerService,
     private readonly outbox: OutboxService,
-    private readonly momo: MomoAdapter,
-    private readonly airtel: AirtelAdapter,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -82,6 +80,7 @@ export class LeasesService {
       const id = uuidv7();
       const slug = `${v.uniqueSlug(input.name, [])}-${id.slice(-6)}`;
       const { phone, idNumber, ...rest } = input;
+      const partyId = await linkParty(tx, key, { name: input.name, kind: input.kind, phone, email: input.email, tin: input.tin, nationalId: idNumber, role: 'tenant' });
       const [row] = await tx
         .insert(tenants)
         .values({
@@ -90,6 +89,7 @@ export class LeasesService {
           companyId,
           createdBy: user.userId,
           slug,
+          partyId,
           ...(phone && { phoneEnc: encrypt(key, phone), phoneBidx: blindIndex(key, phone.replaceAll(' ', '')) }),
           ...(idNumber && { idNumberEnc: encrypt(key, idNumber), idNumberBidx: blindIndex(key, idNumber.replaceAll(' ', '')) }),
         })
@@ -450,6 +450,22 @@ export class LeasesService {
       const book = await this.books.load(tx, { leaseIds: [lease.id] });
       const unit = book.units.find((u) => u.id === lease.unitId)!;
       const [tenant] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, lease.tenantId));
+      // A mobile money transaction is booked once: a confirmed prompt is already recorded by its payment intent.
+      if (input.reference && (input.method === 'momo' || input.method === 'airtel')) {
+        const booked = await tx
+          .select({ id: rentPayments.id, ref: rentPayments.ref, rentInvoiceId: rentPayments.rentInvoiceId, amount: rentPayments.amount })
+          .from(rentPayments)
+          .where(and(eq(rentPayments.leaseId, lease.id), eq(rentPayments.method, input.method), eq(rentPayments.reference, input.reference), isNull(rentPayments.reversedAt)));
+        if (booked.length) {
+          return {
+            receiptRef: booked[0]!.ref,
+            amount: v.sumOf(booked, (p) => p.amount),
+            payments: booked.map(({ ref: _, ...p }) => p),
+            transactions: [] as string[],
+            balanceAfter: v.sumOf(v.leaseOpenItems(book, lease.id, today), (i) => i.balance),
+          };
+        }
+      }
       const items = v.leaseOpenItems(book, lease.id, today);
       const owed = v.sumOf(items, (i) => i.balance);
       if (!owed) throw new AppError('conflict', `Nothing is due on ${unit.label} right now.`);
@@ -506,30 +522,6 @@ export class LeasesService {
         balanceAfter: owed - input.amount,
       };
     });
-  }
-
-  private provider(method: 'momo' | 'airtel'): MobileMoneyAdapter {
-    return method === 'airtel' ? this.airtel : this.momo;
-  }
-
-  /**
-   * Prompts the tenant's phone to pay. Nothing is booked: record the receipt once the status is `success`.
-   * shortcut: no provider callback; add a webhook that records the payment when a real MoMo account exists.
-   */
-  async momoRequest(user: SessionUser, ref: string, input: s.In<typeof s.momoRequestSchema>) {
-    assertRe(user, 'create');
-    await this.tx.withTx((tx) => this.lockLease(tx, { ref }));
-    const result = await this.provider(input.method).collect({ reference: `${ref}:${uuidv7()}`, phone: input.phone, amount: input.amount });
-    if (result.status === 'failed') throw new AppError('conflict', 'The mobile money request failed. Check the number and try again.');
-    await this.tx.withTx(async (tx) => {
-      const lease = await this.lockLease(tx, { ref });
-      await this.audit.record({ action: 'update', entity: 'lease', entityId: lease.id, entityRef: ref, summary: `Requested ${fmt(input.amount)} RWF by mobile money` });
-    });
-    return result;
-  }
-
-  momoStatus(method: 'momo' | 'airtel', providerRef: string) {
-    return this.provider(method).status(providerRef);
   }
 
   /** Undo within a minute by the recorder, later a Finance reversal. Reversing entries; nothing is deleted. */

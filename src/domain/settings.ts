@@ -7,7 +7,7 @@ import type { RoleSlug } from "./people.js";
 
 /* ------------------------------------------------------------------ numbering (S57) */
 
-export const DocType = z.enum(["requisition", "bill", "invoice", "rent-invoice", "rent-payment", "transaction", "purchase-order", "order", "return", "contract", "payout", "ticket", "lease", "sale", "commission", "stock-adjustment", "event", "maintenance"]);
+export const DocType = z.enum(["requisition", "bill", "invoice", "rent-invoice", "rent-payment", "transaction", "purchase-order", "order", "return", "contract", "payout", "ticket", "lease", "sale", "commission", "stock-adjustment", "event", "maintenance", "stock-transfer", "stock-count"]);
 export type DocType = z.infer<typeof DocType>;
 
 export const NumberFormat = z.object({
@@ -50,6 +50,7 @@ export const DEFAULT_NUMBER_FORMATS: NumberFormat[] = (
     ["contract", "Contracts", "CTR", 4], ["payout", "Landlord payouts", "PO", 4], ["ticket", "Tickets", "TKT", 5],
     ["lease", "Leases", "LSE", 4], ["sale", "Property sales", "SAL", 4], ["commission", "Commissions", "COM", 4],
     ["stock-adjustment", "Stock adjustments", "ADJ", 4], ["maintenance", "Maintenance tickets", "MT", 4],
+    ["stock-transfer", "Stock transfers", "TRF", 4], ["stock-count", "Stock counts", "CNT", 4],
     ["event", "Events", "EVT", 4],
   ] as const
 ).map(([docType, label, prefix, pad]) => ({

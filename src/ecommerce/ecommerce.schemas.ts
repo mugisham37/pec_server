@@ -171,7 +171,19 @@ export const createPoBody = z.object({
   submit: z.boolean().default(true),
 });
 export const receivePoBody = z.object({
-  lines: z.array(z.object({ variantId: id, arrived: count, damaged: count })).min(1).max(100),
+  lines: z
+    .array(
+      z.object({
+        variantId: id,
+        arrived: count,
+        damaged: count,
+        batch: z.object({ code: text(60).min(1), expiresOn: z.iso.date().optional() }).optional(),
+        serials: z.array(text(80).min(1)).max(1000).optional(),
+      }),
+    )
+    .min(1)
+    .max(100),
+  locationId: id.optional(),
   backOrder: z.boolean(),
   supplierInvoiceNo: text(60).min(1, 'Enter the supplier invoice number to create the bill.'),
   note: text(500).optional(),

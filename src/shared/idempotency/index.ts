@@ -8,5 +8,6 @@ export const idempotencyOptions: IdempotencyModuleOptions = {
   required: true,
   ttl: '24h',
   // AccessGuard sets sessionUser before interceptors run.
-  scope: ({ sessionUser }: { sessionUser?: SessionUser }) => (sessionUser ? `${sessionUser.companyId}:${sessionUser.userId}` : 'public'),
+  scope: ({ sessionUser, party }: { sessionUser?: SessionUser; party?: { accountId: string } }) =>
+    sessionUser ? `${sessionUser.companyId}:${sessionUser.userId}` : party ? `party:${party.accountId}` : 'public',
 };

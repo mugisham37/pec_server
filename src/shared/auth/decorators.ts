@@ -13,6 +13,7 @@ export type AccessOptions = {
 };
 export type Access =
   | { kind: 'public' }
+  | { kind: 'account' }
   | ({ kind: 'signed-in' } & AccessOptions)
   | ({ kind: 'can'; module: Module; action: Action } & AccessOptions)
   | { kind: 'platform'; roles: PlatformRole[] };
@@ -20,6 +21,8 @@ export type Access =
 const access = (value: Access) => SetMetadata(ACCESS, value);
 
 export const Public = () => applyDecorators(SkipAuthentication(), access({ kind: 'public' }));
+/** `/api/account/v1/*`: a signed-in party (AccountGuard). The staff guards skip it. */
+export const AccountRoute = () => applyDecorators(SkipAuthentication(), access({ kind: 'account' }));
 /** Matrix check. Record-level rules (department, owner, amount) still need `assertCan` in the service. */
 export const Can = (module: Module, action: Action, opts: AccessOptions = {}) => access({ kind: 'can', module, action, ...opts });
 /** Any signed-in company user acting on their own data. */

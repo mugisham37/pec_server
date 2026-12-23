@@ -18,6 +18,6 @@ import { PropertiesService } from './properties.service.js';
   imports: [LedgerModule, FinanceModule, OperationsModule],
   controllers: [PropertiesController, LeasesController, LandlordMoneyController, MaintenanceController, DealsController],
   providers: [BookRepository, PropertiesService, LeasesService, LandlordMoneyService, MaintenanceService, DealsService],
-  exports: [PropertiesService, LeasesService],
+  exports: [PropertiesService, LeasesService, LandlordMoneyService, BookRepository],
 })
 export class RealEstateModule {}

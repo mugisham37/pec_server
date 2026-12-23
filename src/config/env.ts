@@ -45,6 +45,14 @@ export const envSchema = z
     THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
     TRUST_PROXY: z.string().default('loopback'), // e.g. 'loopback', 'uniquelocal' or hop count behind the load balancer
     SWAGGER_ENABLED: z.stringbool().default(true),
+    /** Outside messages; the simulator refuses to send in production. */
+    SMS_PROVIDER: z.enum(['simulator', 'africastalking', 'pindo']).default('simulator'),
+    SMS_SENDER: z.string().optional(),
+    AT_USERNAME: z.string().optional(),
+    AT_API_KEY: z.string().optional(),
+    PINDO_TOKEN: z.string().optional(),
+    WHATSAPP_TOKEN: z.string().optional(),
+    WHATSAPP_PHONE_ID: z.string().optional(),
   })
   .transform((env, ctx) => {
     const secrets = {} as Record<keyof typeof DEV_SECRETS, string>;

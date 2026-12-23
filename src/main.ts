@@ -9,6 +9,7 @@ const trustProxy = (v = 'loopback') => (/^\d+$/.test(v) ? (_: string, hop: numbe
 
 const app = await NestFactory.create(AppModule, new NodeAdapter({ trustProxy: trustProxy(process.env.TRUST_PROXY) }), {
   logger: createLogger(),
+  rawBody: true, // webhook signatures are computed over the bytes received
 });
 const config = configureApp(app);
 

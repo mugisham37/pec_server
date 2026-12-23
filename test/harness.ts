@@ -51,7 +51,7 @@ export class Client {
   constructor(private readonly app: INestApplication) {}
 
   async send(method: Method, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<request.Response> {
-    const req = request(this.app.getHttpServer())[method](path.startsWith('/health') || path === '/ready' ? path : `/api/v1${path}`);
+    const req = request(this.app.getHttpServer())[method](path.startsWith("/health") || path === "/ready" || path.startsWith("/api/") ? path : `/api/v1${path}`);
     void req.set('x-forwarded-for', this.ip);
     if (this.cookies.size) void req.set('cookie', [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '));
     const csrf = this.cookies.get('pec_csrf');

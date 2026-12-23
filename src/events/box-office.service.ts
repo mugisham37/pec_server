@@ -1,11 +1,12 @@
+import { linkParty } from '../parties/link.js';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Mailer } from '@nestjs/mail';
+import { CommsService } from '../comms/comms.service.js';
 import { and, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
-import { accounts, checkIns, companyProfile, events, tickets, ticketSales, ticketTypes } from '../database/schema/index.js';
+import { accounts, checkIns, companyProfile, events, holds, tickets, ticketSales, ticketTypes } from '../database/schema/index.js';
 import { at } from '../domain/dates.js';
 import { REFUND_THRESHOLD } from '../domain/rules.js';
 import { accountFor } from '../finance/finance.shared.js';
@@ -17,7 +18,6 @@ import { AuditService } from '../shared/audit/audit.service.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
-import { SmsAdapter } from '../shared/notify/sms.adapter.js';
 import { NumberingService } from '../shared/numbering/numbering.service.js';
 import { DomainEventHandlers } from '../shared/outbox/events.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
@@ -56,8 +56,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     private readonly numbering: NumberingService,
     private readonly outbox: OutboxService,
     private readonly handlers: DomainEventHandlers,
-    private readonly sms: SmsAdapter,
-    private readonly mailer: Mailer,
+    private readonly comms: CommsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -65,11 +64,16 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     this.registry.register(this);
     this.handlers.on('events.holder-sms', 'events-sms', async (m) => {
       const phones = await this.tx.withTx((tx) => this.phones(tx, m.eventId, m.orderRef));
-      for (const phone of phones) await this.sms.send(phone, m.message);
+      // One transaction, so a retried job can't text half of them twice.
+      await this.tx.withTx(async () => {
+        for (const phone of phones) await this.comms.send('event.changed', { phone }, {}, { type: 'event', id: m.eventId }, { channels: ['sms'], text: m.message });
+      });
     });
     this.handlers.on('events.holder-email', 'events-email', async (m) => {
       const emails = await this.tx.withTx((tx) => this.emails(tx, m.eventId, m.orderRef));
-      for (const to of emails) await this.mailer.send({ to, subject: m.subject, text: m.message });
+      await this.tx.withTx(async () => {
+        for (const email of emails) await this.comms.send('event.changed', { email }, {}, { type: 'event', id: m.eventId }, { channels: ['email'], subject: m.subject, text: m.message });
+      });
     });
   }
 
@@ -191,6 +195,8 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         if (dup) throw new AppError('conflict', `This reference was already used on order ${dup.orderRef}.`);
       }
 
+      // Walk-ins with no phone or email get no party record.
+      const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: input.buyerName, phone: input.buyerPhone, email: input.buyerEmail, role: 'buyer' }, { onlyIfReachable: true });
       const sales: Sale[] = [];
       const issued: (typeof tickets.$inferSelect)[] = [];
       for (const [ticketTypeId, qty] of wanted) {
@@ -199,7 +205,12 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         const type = line.ticketType as typeof ticketTypes.$inferSelect;
         if (type.paused) throw new AppError('conflict', `${type.name} sales are paused.`);
         if (this.clock.today() > type.salesEnd) throw new AppError('conflict', `${type.name} sales ended on ${type.salesEnd}.`);
-        if (qty > line.left) throw new AppError('conflict', line.left ? `Only ${line.left} ${type.name} tickets left.` : `${type.name} is sold out.`);
+        const [{ held }] = await tx
+          .select({ held: sql<number>`coalesce(sum(${holds.qty}), 0)`.mapWith(Number) })
+          .from(holds)
+          .where(and(eq(holds.ticketTypeId, ticketTypeId), eq(holds.status, 'active'), gt(holds.expiresAt, this.clock.now())));
+        const left = Math.max(0, line.left - held);
+        if (qty > left) throw new AppError('conflict', left ? `Only ${left} ${type.name} tickets left.` : `${type.name} is sold out.`);
         if (type.maxPerOrder && qty > type.maxPerOrder) throw new AppError('invalid', `Max ${type.maxPerOrder} per order.`);
         const total = comp ? 0n : BigInt(qty) * type.price;
         const accountId = total && !corporate ? await this.accountId(tx, method, input.accountId) : null;
@@ -223,6 +234,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
             buyerName: input.buyerName,
             buyerPhone: input.buyerPhone,
             buyerEmail: input.buyerEmail,
+            partyId,
             soldAt: this.clock.now(),
             sellerId: user.userId,
             status: corporate ? 'pending' : 'paid',
@@ -244,22 +256,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
           await tx.update(ticketSales).set({ transactionId }).where(eq(ticketSales.id, sale.id));
           sale.transactionId = transactionId;
         }
-        issued.push(
-          ...(await tx
-            .insert(tickets)
-            .values(
-              Array.from({ length: qty }, (_, k) => ({
-                companyId,
-                createdBy: user.userId,
-                code: ticketCode(ev.name),
-                saleId: sale.id,
-                ticketTypeId,
-                eventId: ev.id,
-                holder: k ? `${input.buyerName} +${k}` : input.buyerName,
-              })),
-            )
-            .returning()),
-        );
+        issued.push(...(await this.issue(tx, ev, sale)));
         sales.push(sale);
       }
       const orderRef = sales[0].ref;
@@ -267,6 +264,80 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
       if (!corporate) await this.sendTickets(tx, ev, orderRef, issued.map((t) => t.code), { sms: !!(input.sms && input.buyerPhone), email: !!input.buyerEmail });
       return { orderRef, sales: sales.map(clean), tickets: issued.map((t) => this.withQr(t)), total: sales.reduce((n, x) => n + x.total, 0n) };
     });
+  }
+
+  private issue(tx: Tx, ev: EventRow, sale: Sale) {
+    return tx
+      .insert(tickets)
+      .values(
+        Array.from({ length: sale.qty }, (_, k) => ({
+          companyId: sale.companyId,
+          createdBy: sale.createdBy,
+          code: ticketCode(ev.name),
+          saleId: sale.id,
+          ticketTypeId: sale.ticketTypeId,
+          eventId: ev.id,
+          holder: k ? `${sale.buyerName} +${k}` : sale.buyerName,
+        })),
+      )
+      .returning();
+  }
+
+  /** Unpaid sales for an online checkout: they count against capacity; tickets are issued on payment. */
+  async reserveOnline(
+    tx: Tx,
+    ev: EventRow,
+    lines: { ticketTypeId: string; qty: number; total: bigint }[],
+    order: { buyer: { name: string; phone: string; email?: string }; method: Method; channel: 'online' | 'box-office'; note?: string },
+  ) {
+    const { companyId, userId } = CompanyContext.require();
+    const { buyer } = order;
+    const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { ...buyer, role: 'buyer' }, { onlyIfReachable: true });
+    const sales: Sale[] = [];
+    for (const l of lines) {
+      const ref = await this.numbering.next(tx, companyId, 'ticket');
+      const [sale] = await tx
+        .insert(ticketSales)
+        .values({ companyId, createdBy: userId, partyId, ref, eventId: ev.id, ticketTypeId: l.ticketTypeId, qty: l.qty, total: l.total, method: order.method, channel: order.channel, orderRef: sales[0]?.ref ?? ref, note: order.note, buyerName: buyer.name, buyerPhone: buyer.phone, buyerEmail: buyer.email, soldAt: this.clock.now(), status: 'pending' })
+        .returning();
+      sales.push(sale);
+    }
+    await this.logSale({ id: sales[0].id, ref: sales[0].ref }, `Online order for ${ev.name} waiting for payment`, 'create');
+    return { id: sales[0].id, orderRef: sales[0].ref };
+  }
+
+  private async pendingOrder(tx: Tx, orderRef: string) {
+    const [first] = await tx.select({ eventId: ticketSales.eventId }).from(ticketSales).where(eq(ticketSales.orderRef, orderRef)).limit(1);
+    if (!first) throw new AppError('not-found', 'Order not found.');
+    const ev = await this.repo.event(tx, { id: first.eventId }, true);
+    return { ev, sales: await tx.select().from(ticketSales).where(eq(ticketSales.orderRef, orderRef)).orderBy(ticketSales.id).for('update') };
+  }
+
+  /** Payment arrived: books the money, issues and sends the tickets. `ok: false` means refund it. */
+  async confirmOnline(tx: Tx, orderRef: string, pay: { method: Method; amount: bigint; reference?: string }) {
+    const { ev, sales } = await this.pendingOrder(tx, orderRef);
+    if (sales.every((x) => x.status === 'paid')) return { ok: true as const, ref: orderRef };
+    if (ev.status === 'cancelled' || ev.status === 'closed' || sales.some((x) => x.status !== 'pending'))
+      return { ok: false as const, ref: orderRef, reason: `Order ${orderRef} can no longer be issued.` };
+    const total = sales.reduce((n, x) => n + x.total, 0n);
+    if (total !== pay.amount) return { ok: false as const, ref: orderRef, reason: `Paid ${pay.amount} but ${orderRef} costs ${total} RWF.` };
+    const codes: string[] = [];
+    for (const sale of sales) {
+      const accountId = sale.total ? await this.accountId(tx, pay.method) : null;
+      const transactionId = accountId
+        ? await this.move(tx, { method: pay.method, counterparty: sale.buyerName, reference: pay.reference, accountId, amount: sale.total, direction: 'in', ledgerCode: TICKETS, vat: true, memo: `Online tickets ${sale.ref} – ${ev.name}`, source: { type: 'ticket-sale', id: sale.id, ref: sale.ref } })
+        : null;
+      await tx.update(ticketSales).set({ status: 'paid', method: pay.method, reference: pay.reference, accountId, transactionId, version: sale.version + 1 }).where(eq(ticketSales.id, sale.id));
+      codes.push(...(await this.issue(tx, ev, sale)).map((t) => t.code));
+      await this.logSale(sale, `Online payment received for ${sale.ref}`);
+    }
+    await this.sendTickets(tx, ev, orderRef, codes, { sms: !!sales[0].buyerPhone, email: !!sales[0].buyerEmail });
+    return { ok: true as const, ref: orderRef };
+  }
+
+  async expireOnline(tx: Tx, orderRef: string) {
+    const { sales } = await this.pendingOrder(tx, orderRef);
+    for (const sale of sales) if (sale.status === 'pending') await this.void(tx, sale);
   }
 
   order(orderRef: string) {
@@ -499,7 +570,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     });
   }
 
-  markPaid(user: SessionUser, saleId: string, reference: string, accountId?: string) {
+  markPaid(user: SessionUser, saleId: string, reference: string, accountId?: string, method: Method = 'bank') {
     assertEvents(user, 'edit');
     return this.tx.withTx(async (tx) => {
       const found = await this.lockSale(tx, saleId);
@@ -507,7 +578,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
       const { ev, sale } = found;
       assertOpen(ev);
       if (sale.status !== 'pending') throw new AppError('conflict', "This order isn't waiting for payment.");
-      const account = await this.accountId(tx, 'bank', accountId);
+      const account = await this.accountId(tx, method, accountId);
       const [row] = await tx
         .update(ticketSales)
         .set({ status: 'paid', reference, accountId: account, version: sale.version + 1 })
@@ -515,7 +586,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         .returning();
       if (sale.total) {
         const transactionId = await this.move(tx, {
-          method: 'bank',
+          method,
           counterparty: sale.buyerName,
           reference,
           accountId: account,
@@ -529,7 +600,9 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         await tx.update(ticketSales).set({ transactionId }).where(eq(ticketSales.id, sale.id));
         row.transactionId = transactionId;
       }
-      await this.logSale(sale, `Bank transfer received for ${sale.ref}`);
+      await this.logSale(sale, `Payment received for ${sale.ref}`);
+      // Online orders paid by hand have no tickets yet.
+      if (!(await this.codes(tx, [sale.id])).length) await this.issue(tx, ev, sale);
       if (sale.buyerEmail) await this.sendTickets(tx, ev, sale.orderRef ?? sale.ref, await this.codes(tx, [sale.id]), { sms: false, email: true });
       return clean(row);
     });

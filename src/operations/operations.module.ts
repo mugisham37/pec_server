@@ -13,6 +13,6 @@ import { RequisitionsService } from './requisitions.service.js';
 @Module({
   controllers: [RequisitionsController, ReceiptsController, ApprovalsDeskController, ApprovalFlowsController, HomeController],
   providers: [RequisitionsRepository, RequisitionsService, ReceiptsService, ApprovalsDeskService, HomeRepository, HomeService],
-  exports: [RequisitionsService],
+  exports: [RequisitionsService, RequisitionsRepository],
 })
 export class OperationsModule {}

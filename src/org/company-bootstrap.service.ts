@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from '../database/database.module.js';
 import { approvalRules, approvalRuleVersions, departments, numberFormats, roles, setupState, taxRateVersions } from '../database/schema/index.js';
+import { defaultTemplateRows } from '../comms/comms.rules.js';
+import { messageTemplates } from '../database/schema/comms.js';
 import { DepartmentId } from '../domain/common.js';
 import { TAX_RATES_2026 } from '../domain/payroll.js';
 import { ROLE_LABELS, RoleSlug } from '../domain/people.js';
@@ -66,5 +68,6 @@ export class CompanyBootstrapService {
       })),
     );
     await tx.insert(setupState).values(own);
+    await tx.insert(messageTemplates).values(defaultTemplateRows().map((t) => ({ ...own, ...t })));
   }
 }

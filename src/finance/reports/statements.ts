@@ -21,7 +21,7 @@ export const PNL_COLUMNS = ['real-estate', 'events', 'ecommerce', 'shared'] as c
 export type PnlColumn = (typeof PNL_COLUMNS)[number];
 export const colOf = (d: string | null): PnlColumn => (d === 'real-estate' || d === 'events' || d === 'ecommerce' ? d : 'shared');
 /** Bought to resell or to run an event, and landlords' share of rent. */
-const COST_OF_SALES = new Set(['5000', '5100', '5300']);
+const COST_OF_SALES = new Set(['5000', '5050', '5060', '5100', '5300']);
 
 export function pnlByDepartment(current: LedgerSum[], comparison: LedgerSum[]) {
   const zero = (): Record<PnlColumn, bigint> => ({ 'real-estate': 0n, events: 0n, ecommerce: 0n, shared: 0n });

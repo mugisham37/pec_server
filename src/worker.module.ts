@@ -1,3 +1,5 @@
+import { PaymentsModule } from './payments/payments.module.js';
+import { ProvidersModule } from './providers/providers.module.js';
 import { EcommerceModule } from './ecommerce/ecommerce.module.js';
 import { FinanceModule } from './finance/finance.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
@@ -11,5 +13,5 @@ import { SharedServicesModule } from './shared/services.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 
 /** Background processors: outbox consumers, imports and scheduled jobs (src/jobs). */
-@Module({ imports: [JobsModule, ComplianceModule, CoreModule, SharedServicesModule.forRoot({ worker: true }), OperationsJobsModule, LedgerModule, FinanceModule, ImportsModule, EventsModule, EcommerceModule] })
+@Module({ imports: [JobsModule, ComplianceModule, CoreModule, SharedServicesModule.forRoot({ worker: true }), OperationsJobsModule, LedgerModule, FinanceModule, ImportsModule, EventsModule, EcommerceModule, ProvidersModule.forRoot({ worker: true }), PaymentsModule.forRoot({ worker: true })] })
 export class WorkerModule {}

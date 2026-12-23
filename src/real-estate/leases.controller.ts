@@ -75,19 +75,6 @@ export class LeasesController {
     return this.service.pay(me, ref, body);
   }
 
-  @Post('leases/:ref/momo-requests')
-  @Can('real-estate', 'create')
-  @Idempotent()
-  momoRequest(@CurrentUser() me: SessionUser, @Param('ref', { schema: s.ref }) ref: string, @Body({ schema: s.momoRequestSchema }) body: s.In<typeof s.momoRequestSchema>) {
-    return this.service.momoRequest(me, ref, body);
-  }
-
-  @Get('momo-requests/:providerRef')
-  @Can('real-estate', 'view')
-  momoStatus(@Param('providerRef', { schema: s.slug }) providerRef: string, @Query({ schema: s.momoStatusQuery }) query: s.In<typeof s.momoStatusQuery>) {
-    return this.service.momoStatus(query.method, providerRef);
-  }
-
   @Post('leases/:ref/renew')
   @Can('real-estate', 'edit')
   @Idempotent()

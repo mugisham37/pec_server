@@ -1,3 +1,6 @@
+import { linkParty } from '../parties/link.js';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env.js';
 import { Injectable } from '@nestjs/common';
 import { and, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
@@ -29,6 +32,7 @@ export class PropertiesService {
     private readonly clock: Clock,
     private readonly audit: AuditService,
     private readonly search: SearchService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   /** The records of one property. */
@@ -316,12 +320,14 @@ export class PropertiesService {
       const taken = await tx.select({ slug: landlords.slug }).from(landlords);
       const slug = v.uniqueSlug(input.name, taken.map((l) => l.slug));
       const digits = input.account?.replace(/\D/g, '');
+      const partyId = await linkParty(tx, this.config.get('PII_KEY', { infer: true }), { name: input.name, kind: input.kind, phone: input.phone, email: input.email, tin: input.tin, role: 'landlord' });
       const [row] = await tx
         .insert(landlords)
         .values({
           companyId,
           createdBy: user.userId,
           slug,
+          partyId,
           name: input.name,
           contact: { phone: input.phone, email: input.email },
           tin: input.tin,

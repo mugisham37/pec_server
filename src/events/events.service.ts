@@ -21,6 +21,7 @@ import { closeChecklist, eventMoney, needsCloseReason, otherIncomeOf, slugFor, s
 import type { Basics } from './events.schemas.js';
 import type * as s from './events.schemas.js';
 import type { z } from 'zod';
+import { syncWorkItem } from '../work/work-sync.js';
 
 const UNDO_MS = 15 * 60_000;
 type Setup = {
@@ -476,6 +477,7 @@ export class EventsService {
         .insert(eventTasks)
         .values({ ...body, companyId: ev.companyId, createdBy: user.userId, eventId: ev.id })
         .returning();
+      await this.work(tx, task!);
       await this.audit.record({ action: 'create', entity: 'event-task', entityId: task.id, entityRef: task.title, module: 'events', summary: `Added task ${task.title} to ${ev.name}` });
       return clean(task);
     });
@@ -505,6 +507,24 @@ export class EventsService {
     return task;
   }
 
+  private async work(tx: Tx, task: typeof eventTasks.$inferSelect, cancelled = false) {
+    const due = new Date(at(task.due, '23:59'));
+    const workItemId = await syncWorkItem(tx, {
+      companyId: task.companyId,
+      createdBy: task.createdBy,
+      type: 'event-task',
+      entityType: 'event-task',
+      entityId: task.id,
+      departmentId: 'events',
+      title: task.title,
+      assigneeUserId: task.assigneeId,
+      status: cancelled ? 'cancelled' : task.doneAt ? 'done' : 'assigned',
+      dueAt: due,
+      completedAt: task.doneAt,
+    });
+    if (task.workItemId !== workItemId) await tx.update(eventTasks).set({ workItemId }).where(eq(eventTasks.id, task.id));
+  }
+
   /** Assignees tick their own; event editors any. */
   setTaskDone(user: SessionUser, id: string, done: boolean, ifMatch?: number) {
     return this.tx.withTx(async (tx) => {
@@ -516,6 +536,7 @@ export class EventsService {
         .set({ doneAt: done ? this.clock.now() : null, version: task.version + 1 })
         .where(eq(eventTasks.id, id))
         .returning();
+      await this.work(tx, row!);
       await this.audit.record({ action: 'update', entity: 'event-task', entityId: id, entityRef: task.title, module: 'events', summary: `${done ? 'Completed' : 'Reopened'} task ${task.title}` });
       return clean(row);
     });
@@ -525,6 +546,7 @@ export class EventsService {
     assertEvents(user, 'create');
     return this.tx.withTx(async (tx) => {
       const task = await this.task(tx, id);
+      await this.work(tx, task, true);
       await tx.delete(eventTasks).where(eq(eventTasks.id, id));
       await this.audit.record({ action: 'delete', entity: 'event-task', entityId: id, entityRef: task.title, module: 'events' });
     });

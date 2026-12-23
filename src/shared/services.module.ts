@@ -8,6 +8,9 @@ import { OutboxModule, OutboxStorage } from '@nestjs/outbox';
 import { fromDrizzle, PostgresOutboxStore } from '@nestjs/outbox/postgres';
 import { ResilienceModule } from '@nestjs/resilience';
 import { S3Disk } from '@nestjs/storage';
+import { CommsProviders } from '../comms/comms.providers.js';
+import { CommsService } from '../comms/comms.service.js';
+import { CommsWebhooks } from '../comms/comms.webhooks.js';
 import type { Env } from '../config/env.js';
 import type { Database } from '../database/database.module.js';
 import { adapterProviders, adapterTokens } from './adapters/adapters.js';
@@ -20,7 +23,6 @@ import { CommentsService } from './audit/comments.service.js';
 import { idempotencyOptions } from './idempotency/index.js';
 import { PostgresIdempotencyStore } from './idempotency/idempotency.store.js';
 import { NotifyService } from './notify/notify.service.js';
-import { LogSmsAdapter, SmsAdapter } from './notify/sms.adapter.js';
 import { NumberingService } from './numbering/numbering.service.js';
 import { BullMqTransport, DomainEventsProcessor, EVENTS_QUEUE } from './outbox/bullmq.js';
 import { DomainEventHandlers } from './outbox/events.js';
@@ -38,6 +40,9 @@ const shared = [
   NumberingService,
   StorageService,
   NotifyService,
+  CommsProviders,
+  CommsService,
+  CommsWebhooks,
   ApprovalsService,
   ApprovalHandlerRegistry,
   CommentsService,
@@ -55,6 +60,7 @@ export class SharedServicesModule {
       imports: [
         ResilienceModule.forRoot(),
         // shortcut: mail is only logged; configure SmtpTransport/SesTransport before production.
+        // SMS and WhatsApp providers are chosen in comms/comms.providers.ts.
         MailModule.forRoot({ transport: new LogMailTransport(), from: 'PEC <no-reply@pec.local>' }),
         ...(worker
           ? [
@@ -74,7 +80,6 @@ export class SharedServicesModule {
         ...shared,
         ...adapterProviders,
         PostgresIdempotencyStore,
-        { provide: SmsAdapter, useClass: LogSmsAdapter },
         {
           provide: S3Disk,
           inject: [ConfigService],
@@ -95,7 +100,7 @@ export class SharedServicesModule {
         },
         ...(worker ? [DomainEventsProcessor] : []),
       ],
-      exports: [...shared, ...adapterTokens, SmsAdapter],
+      exports: [...shared, ...adapterTokens],
     };
   }
 }

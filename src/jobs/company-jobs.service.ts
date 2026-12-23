@@ -1,7 +1,7 @@
 /** The per-company scheduled work. Every method runs inside the company's `CompanyContext`. */
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Mailer } from '@nestjs/mail';
+import { CommsService } from '../comms/comms.service.js';
 import { and, count, eq, gte, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import { reportStates, userPreferences, users } from '../database/schema/identity.js';
@@ -25,7 +25,7 @@ export class CompanyJobs {
     private readonly clock: Clock,
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
-    private readonly mailer: Mailer,
+    private readonly comms: CommsService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -95,7 +95,7 @@ export class CompanyJobs {
     const monday = new Date(`${this.clock.today()}T00:00:00Z`).getUTCDay() === 1;
     const rows = await this.tx.withTx(async (tx) => {
       const prefs = new Map((await tx.select().from(userPreferences)).map((p) => [p.userId, p.digest]));
-      const out: { email: string; unread: number }[] = [];
+      const out: { userId: string; email: string; unread: number }[] = [];
       for (const user of await tx.select({ id: users.id, email: users.email }).from(users).where(eq(users.status, 'active'))) {
         const frequency = prefs.get(user.id) ?? 'daily';
         if (frequency === 'off' || (frequency === 'weekly' && !monday)) continue;
@@ -104,12 +104,15 @@ export class CompanyJobs {
           .select({ unread: count() })
           .from(notifications)
           .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), gte(notifications.createdAt, since)));
-        if (row!.unread) out.push({ email: user.email, unread: row!.unread });
+        if (row!.unread) out.push({ userId: user.id, email: user.email, unread: row!.unread });
       }
       return out;
     });
-    // Outside the transaction: a slow mail server must not hold it open.
     const link = new URL('/notifications', this.config.get('APP_ORIGIN', { infer: true }));
-    for (const r of rows) await this.mailer.send({ to: r.email, subject: `${r.unread} unread in PEC`, text: `You have ${r.unread} unread notifications.\n\n${link}` });
+    await this.tx.withTx(async () => {
+      for (const r of rows) {
+        await this.comms.send('generic', { userId: r.userId, email: r.email }, {}, undefined, { channels: ['email'], subject: `${r.unread} unread in PEC`, text: `You have ${r.unread} unread notifications.\n\n${link}` });
+      }
+    });
   }
 }

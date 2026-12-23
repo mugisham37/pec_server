@@ -1,6 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Mailer } from '@nestjs/mail';
 import { eq, inArray } from 'drizzle-orm';
 import type { Env } from '../../config/env.js';
 import type { Tx } from '../../database/database.module.js';
@@ -13,7 +12,7 @@ import { DomainEventHandlers } from '../outbox/events.js';
 import { OutboxService } from '../outbox/outbox.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { CompanyContext } from '../tenancy.js';
-import { SmsAdapter } from './sms.adapter.js';
+import { CommsService } from '../../comms/comms.service.js';
 
 export type NotifyInput = {
   userIds: string[];
@@ -34,10 +33,9 @@ export class NotifyService implements OnModuleInit {
     private readonly tx: TxService,
     private readonly outbox: OutboxService,
     private readonly handlers: DomainEventHandlers,
-    private readonly mailer: Mailer,
+    private readonly comms: CommsService,
     private readonly realtime: RealtimeService,
     private readonly config: ConfigService<Env, true>,
-    private readonly sms: SmsAdapter,
   ) {}
 
   onModuleInit() {
@@ -49,13 +47,14 @@ export class NotifyService implements OnModuleInit {
       const [user] = await this.tx.withTx((tx) => tx.select({ email: users.email, status: users.status }).from(users).where(eq(users.id, n.userId)));
       if (user?.status !== 'active') return;
       const link = new URL(n.href, this.config.get('APP_ORIGIN', { infer: true }));
-      await this.mailer.send({ to: user.email, subject: n.title, text: `${n.body}\n\n${link}` });
+      await this.comms.send('generic', { userId: n.userId, email: user.email }, {}, undefined, { channels: ['email'], subject: n.title, text: `${n.body}\n\n${link}` });
     });
     this.handlers.on('notification.created', 'sms', async (n) => {
       if (!n.sms) return;
       const [user] = await this.tx.withTx((tx) => tx.select({ phone: users.phoneEnc, status: users.status }).from(users).where(eq(users.id, n.userId)));
       if (user?.status !== 'active' || !user.phone) return;
-      await this.sms.send(decrypt(this.config.get('PII_KEY', { infer: true }), user.phone), n.title);
+      const phone = decrypt(this.config.get('PII_KEY', { infer: true }), user.phone);
+      await this.comms.send('generic', { userId: n.userId, phone }, {}, undefined, { channels: ['sms'], subject: n.title, text: n.title });
     });
   }
 

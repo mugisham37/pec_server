@@ -5,7 +5,9 @@ export const TZ = 'Africa/Kigali';
 
 /** Cron (Kigali time) of every scheduled job. */
 export const SCHEDULES = {
+  'checkout-expiry': '* * * * *',
   'late-fees': '0 1 * * *',
+  'kpi-snapshots': '30 1 * * *',
   'audit-verify': '0 2 * * *',
   cleanup: '30 3 * * *',
   'daily-digests': '0 7 * * *',

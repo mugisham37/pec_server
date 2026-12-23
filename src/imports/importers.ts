@@ -26,6 +26,8 @@ import {
 import { addDays, addMonths } from '../domain/dates.js';
 import { PRODUCT_CATEGORIES, PROPERTY_TYPES, UNIT_TYPES, type CheckedRow, type ImportContext } from '../domain/import-rules.js';
 import type { ImportType } from '../domain/import.js';
+import { stockLevels } from '../database/schema/stock.js';
+import { StockRepository } from '../ecommerce/stock.repository.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
 import { PartiesService } from '../ecommerce/parties.service.js';
 import { ProductsService } from '../ecommerce/products.service.js';
@@ -66,6 +68,7 @@ export class Importers {
     private readonly properties: PropertiesService,
     private readonly products: ProductsService,
     private readonly parties: PartiesService,
+    private readonly stock: StockRepository,
   ) {}
 
   /** `rows` are the importable ones only. Created links are in creation order (parents first). */
@@ -246,13 +249,15 @@ export class Importers {
     }
     const opening = ids.length ? await tx.select().from(stockMovements).where(inArray(stockMovements.variantId, ids)) : [];
     if (!opening.length) {
+      if (ids.length) await tx.delete(stockLevels).where(inArray(stockLevels.variantId, ids));
       if (ids.length) await tx.delete(variants).where(inArray(variants.id, ids));
       await tx.delete(products).where(eq(products.id, id));
       return true;
     }
     // Stock movements are append-only: cancel the opening stock and archive, freeing SKU and slug.
-    await tx.insert(stockMovements).values(
-      opening.map((m) => ({ companyId: m.companyId, variantId: m.variantId, qty: -m.qty, reason: 'opening' as const, byId: m.byId, sourceType: 'import', sourceId: m.sourceId, note: 'Import undone' })),
+    await this.stock.move(
+      tx,
+      opening.map((m) => ({ variantId: m.variantId, qty: -m.qty, reason: 'opening' as const, locationId: m.locationId ?? undefined, source: { type: 'import' as const, id: m.sourceId ?? m.variantId }, note: 'Import undone' })),
     );
     const suffix = `~undone-${uuidv7().slice(-8)}`;
     for (const v of mine) await tx.update(variants).set({ sku: v.sku + suffix }).where(eq(variants.id, v.id));

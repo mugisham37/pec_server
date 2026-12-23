@@ -133,7 +133,7 @@ export class FinanceGateway {
     else if (inv?.status === 'draft') await tx.update(invoices).set({ status: 'void', voidReason: reason }).where(eq(invoices.id, invoiceId));
   }
 
-  /** Supplier bill for goods received, approved (the PO was): posts expense + input VAT / payable. */
+  /** Supplier bill for goods received, approved (the PO was): posts inventory + input VAT / payable (COGS posts on sale). */
   async supplierBill(
     tx: Tx,
     b: { supplier: { id: string; name: string; paymentTermsDays: number }; supplierRef: string; purchaseOrder: { id: string; ref: string }; net: bigint; vat: bigint },
@@ -144,7 +144,7 @@ export class FinanceGateway {
       supplierId: b.supplier.id,
       supplierRef: b.supplierRef,
       departmentId: DEPT,
-      ledgerCode: LEDGER.purchases,
+      ledgerCode: LEDGER.inventory,
       description: `Stock received on ${b.purchaseOrder.ref}`,
       net: b.net,
       vat: b.vat,
@@ -161,7 +161,7 @@ export class FinanceGateway {
       memo: `Bill ${draft.ref} – ${b.supplier.name}`,
       source: { type: 'bill', id: draft.id, ref: draft.ref },
       lines: [
-        { ...side, account: LEDGER.purchases, debit: b.net },
+        { ...side, account: LEDGER.inventory, debit: b.net },
         { ...side, account: LEDGER.vatInput, debit: b.vat },
         { ...side, account: LEDGER.payable, credit: b.net + b.vat },
       ],

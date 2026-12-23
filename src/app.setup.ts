@@ -18,7 +18,7 @@ export function configureApp(app: INestApplication): ConfigService<Env, true> {
     origin: [...new Set([config.get('APP_ORIGIN', { infer: true }), ...config.get('CORS_ORIGINS', { infer: true })])],
     credentials: true,
   });
-  app.setGlobalPrefix('api/v1', { exclude: ['health', 'ready'] });
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'ready', 'api/{*path}'] });
   app.enableShutdownHooks();
 
   if (config.get('SWAGGER_ENABLED', { infer: true }) && config.get('NODE_ENV', { infer: true }) !== 'production') {

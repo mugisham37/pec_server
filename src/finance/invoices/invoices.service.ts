@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { Mailer } from '@nestjs/mail';
+import { CommsService } from '../../comms/comms.service.js';
 import { and, getTableColumns, eq, gte, ilike, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../../database/database.module.js';
@@ -11,7 +11,6 @@ import { AuditService } from '../../shared/audit/audit.service.js';
 import { assertCan, type SessionUser } from '../../shared/auth/session-user.js';
 import { Clock } from '../../shared/clock.js';
 import { AppError } from '../../shared/errors.js';
-import { SmsAdapter } from '../../shared/notify/sms.adapter.js';
 import { NumberingService } from '../../shared/numbering/numbering.service.js';
 import { DomainEventHandlers } from '../../shared/outbox/events.js';
 import { OutboxService } from '../../shared/outbox/outbox.service.js';
@@ -60,16 +59,14 @@ export class InvoicesService implements OnModuleInit {
     private readonly search: SearchService,
     private readonly ebm: EbmAdapter,
     private readonly clock: Clock,
-    private readonly mailer: Mailer,
-    private readonly sms: SmsAdapter,
+    private readonly comms: CommsService,
     private readonly transactionsService: TransactionsService,
   ) {}
 
   onModuleInit() {
     this.handlers.on('invoice.issued', 'customer', async (e) => {
       const body = `Invoice ${e.ref}: ${e.total} RWF. EBM ${e.ebmNumber}.`;
-      if (e.email) await this.mailer.send({ to: e.email, subject: `Invoice ${e.ref}`, text: body });
-      if (e.phone) await this.sms.send(e.phone, body);
+      await this.comms.send('generic', { email: e.email, phone: e.phone }, {}, undefined, { subject: `Invoice ${e.ref}`, text: body });
     });
   }
 

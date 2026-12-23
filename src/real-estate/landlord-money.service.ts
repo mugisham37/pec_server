@@ -1,3 +1,4 @@
+import { assertNoPayoutInFlight } from '../payments/in-flight.js';
 /** S15/S16: statements, payouts, commissions, adjustments and rates. */
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, asc, eq, ilike, inArray, sql } from 'drizzle-orm';
@@ -226,6 +227,7 @@ export class LandlordMoneyService implements OnModuleInit {
       if (!p) throw new AppError('not-found', 'Payout not found.');
       if (p.status === 'paid') throw new AppError('conflict', 'This payout was already paid.');
       if (p.status !== 'approved') throw new AppError('conflict', 'This payout is still waiting for approval.');
+      await assertNoPayoutInFlight(tx, p.id);
       const [landlord] = await tx.select({ id: landlords.id, name: landlords.name }).from(landlords).where(eq(landlords.id, p.landlordId));
       const moved = await this.ledger.moveMoney(tx, {
         accountId: await payAccount(tx, p.method, accountId),

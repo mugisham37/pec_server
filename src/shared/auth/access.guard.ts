@@ -29,7 +29,8 @@ export class AccessGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const access = this.reflector.getAllAndOverride<Access>(ACCESS, [context.getHandler(), context.getClass()]);
-    if (access?.kind === 'public') return true;
+    // Account routes have their own guard (parties/account/account.guard.ts); no staff session applies.
+    if (access?.kind === 'public' || access?.kind === 'account') return true;
     if (!access) throw new AppError('forbidden', 'This route declares no permission.');
 
     const req = context.switchToHttp().getRequest();
@@ -47,7 +48,7 @@ export class AccessGuard implements CanActivate {
     return true;
   }
 
-  private authorize(access: Exclude<Access, { kind: 'public' }>, user: SessionUser, unsafe: boolean) {
+  private authorize(access: Exclude<Access, { kind: 'public' | 'account' }>, user: SessionUser, unsafe: boolean) {
     if (access.kind === 'platform') {
       if (!user.platformRole || !access.roles.includes(user.platformRole)) throw new AppError('forbidden', 'Platform access only.');
       if (!user.mfa) throw new AppError('forbidden', 'Platform access needs 2-step verification.');

@@ -1,3 +1,4 @@
+import { assertNoPayoutInFlight } from '../payments/in-flight.js';
 import type { DepartmentId } from '../domain/common.js';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, eq, getTableColumns, gte, ilike, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -485,10 +486,13 @@ export class RequisitionsService implements OnModuleInit, ApprovalSubjectHandler
     assertCan(user, 'transactions', 'edit');
     const today = this.clock.today();
     if (p.date > today) throw new AppError('invalid', "Payment date can't be in the future.");
+    // A made-up reference is not proof of payment: "pay now" goes through a payout intent.
+    if (/^PAYNOW-/i.test(p.reference)) throw new AppError('invalid', 'Use Pay now, or enter the real bank or MoMo reference.');
     return this.tx.withTx(async (tx) => {
       const r = await this.repo.get(tx, { ref }, true);
       if (r.status !== 'approved') throw new AppError('conflict', `${r.ref} must be approved before it's paid.`);
       if (r.requesterId === user.userId) throw new AppError('forbidden', "You can't pay your own request.");
+      await assertNoPayoutInFlight(tx, r.id);
       const amount = r.approvedAmount ?? requisitionTotal(r.items);
       const moved = await this.ledger.moveMoney(tx, {
         accountId: p.accountId,

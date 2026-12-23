@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { ResilienceService } from '@nestjs/resilience';
 import type { Env } from '../../config/env.js';
 import { AppError } from '../errors.js';
-import { uuidv7 } from '../ids.js';
 import type { Money } from '../money.js';
 
 /*
@@ -17,16 +16,6 @@ export abstract class EbmAdapter {
 export abstract class TinLookupAdapter {
   abstract lookup(tin: string): Promise<{ name: string; vatRegistered: boolean } | null>;
 }
-export type MoneyRequest = { reference: string; phone: string; amount: Money };
-export type MoneyResult = { providerRef: string; status: 'pending' | 'success' | 'failed' };
-/** `reference` is the provider's dedupe key: reuse it when retrying a payment. */
-export abstract class MobileMoneyAdapter {
-  abstract collect(request: MoneyRequest): Promise<MoneyResult>;
-  abstract payout(request: MoneyRequest): Promise<MoneyResult>;
-  abstract status(providerRef: string): Promise<MoneyResult>;
-}
-export abstract class MomoAdapter extends MobileMoneyAdapter {}
-export abstract class AirtelAdapter extends MobileMoneyAdapter {}
 export type BankFeedLine = { externalId: string; date: string; description: string; amount: Money; direction: 'in' | 'out' };
 export abstract class BankFeedAdapter {
   abstract fetch(accountNumber: string, from: string, to: string): Promise<BankFeedLine[]>;
@@ -36,17 +25,7 @@ export abstract class OcrAdapter {
   abstract readReceipt(file: Uint8Array, mime: string): Promise<ReceiptRead>;
 }
 
-// Dev mocks. As in the demo, phone numbers ending in 0 fail.
-const money = {
-  collect: async ({ phone }: MoneyRequest): Promise<MoneyResult> => ({ providerRef: `mock-${uuidv7()}`, status: phone.endsWith('0') ? 'failed' : 'pending' }),
-  payout: async ({ phone }: MoneyRequest): Promise<MoneyResult> => ({ providerRef: `mock-${uuidv7()}`, status: phone.endsWith('0') ? 'failed' : 'success' }),
-  status: async (providerRef: string): Promise<MoneyResult> => ({ providerRef, status: 'success' }),
-};
-const ebm: EbmAdapter = {
-  issueInvoice: async ({ reference }) => ({ ebmNumber: `MOCK-EBM-${reference}`, issuedAt: new Date() }),
-  verifyReceipt: async (ebmNumber) => ({ valid: ebmNumber.length > 5 }),
-};
-const tin: TinLookupAdapter = { lookup: async (n) => (/^\d{9}$/.test(n) ? { name: `Mock trader ${n}`, vatRegistered: true } : null) };
+// Dev mocks. Money, EBM and TIN providers live in src/providers.
 const bank: BankFeedAdapter = { fetch: async () => [] };
 const ocr: OcrAdapter = { readReceipt: async () => ({ confidence: 0 }) };
 
@@ -75,12 +54,5 @@ function adapter<T extends object>(token: abstract new () => T, mock: T, retry =
   };
 }
 
-export const adapterProviders: Provider[] = [
-  adapter<EbmAdapter>(EbmAdapter, ebm),
-  adapter<TinLookupAdapter>(TinLookupAdapter, tin, true),
-  adapter<MomoAdapter>(MomoAdapter, money),
-  adapter<AirtelAdapter>(AirtelAdapter, money),
-  adapter<BankFeedAdapter>(BankFeedAdapter, bank, true),
-  adapter<OcrAdapter>(OcrAdapter, ocr, true),
-];
-export const adapterTokens = [EbmAdapter, TinLookupAdapter, MomoAdapter, AirtelAdapter, BankFeedAdapter, OcrAdapter];
+export const adapterProviders: Provider[] = [adapter<BankFeedAdapter>(BankFeedAdapter, bank, true), adapter<OcrAdapter>(OcrAdapter, ocr, true)];
+export const adapterTokens = [BankFeedAdapter, OcrAdapter];

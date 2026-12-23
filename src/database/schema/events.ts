@@ -1,9 +1,11 @@
+import { parties } from './parties.js';
 import { sql } from 'drizzle-orm';
 import { boolean, date, index, integer, jsonb, snakeCase, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { Event, EventBudgetLine, EventStatus, Ticket, TicketSale } from '../../domain/events.js';
 import { enumOf, base, departmentEnum, indexes, money, paymentMethodEnum, ts } from './common.js';
 import { accounts, transactions } from './finance.js';
 import { users } from './identity.js';
+import { locations } from './locations.js';
 
 export const eventsSchema = snakeCase.schema('events');
 export const eventStatus = enumOf('event_status', EventStatus.options);
@@ -15,7 +17,7 @@ export const eventBudgetCategory = enumOf('event_budget_category', EventBudgetLi
 
 export const venues = eventsSchema.table(
   'venues',
-  { ...base(), name: text().notNull(), address: text(), capacity: integer(), gates: text().array() },
+  { ...base(), name: text().notNull(), address: text(), capacity: integer(), gates: text().array(), locationId: uuid().references(() => locations.id) },
   (t) => [...indexes(t), unique().on(t.companyId, t.name)],
 );
 
@@ -42,6 +44,8 @@ export const events = eventsSchema.table(
     gates: text().array(),
     doorsOpenedAt: ts(),
     checkout: jsonb(),
+    /** Most shoppers buying at once; null = no waiting room. */
+    waitingRoomSize: integer(),
     otherIncome: jsonb(),
     lessons: jsonb(),
     closedAt: ts(),
@@ -95,6 +99,7 @@ export const ticketSales = eventsSchema.table(
     buyerName: text().notNull(),
     buyerPhone: text(),
     buyerEmail: text(),
+    partyId: uuid().references(() => parties.id),
     soldAt: ts().notNull(),
     sellerId: uuid().references(() => users.id),
     status: saleStatus().notNull(),
@@ -143,6 +148,6 @@ export const eventBudgetLines = eventsSchema.table(
 
 export const eventTasks = eventsSchema.table(
   'event_tasks',
-  { ...base(), eventId: eventRef(), title: text().notNull(), assigneeId: uuid().notNull().references(() => users.id), due: date().notNull(), doneAt: ts() },
+  { ...base(), eventId: eventRef(), title: text().notNull(), assigneeId: uuid().notNull().references(() => users.id), due: date().notNull(), doneAt: ts(), workItemId: uuid() },
   (t) => indexes(t),
 );

@@ -1,7 +1,9 @@
+import { parties } from './parties.js';
 import { sql } from 'drizzle-orm';
 import { date, index, integer, jsonb, snakeCase, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { Commission, Deal, DealStage, Lease, MaintenanceTicket, Payout, Property, PropertyType, RentFrequency, RentInvoice, Tenant, Unit, UnitType } from '../../domain/real-estate.js';
 import { enumOf, base, departmentEnum, indexes, money, paymentMethodEnum, ts } from './common.js';
+import { locations } from './locations.js';
 import { bills, transactions } from './finance.js';
 import { users } from './identity.js';
 import { requisitions } from './operations.js';
@@ -28,7 +30,7 @@ export const dealStage = enumOf('deal_stage', DealStage.options);
 
 export const landlords = realEstate.table(
   'landlords',
-  { ...base(), slug: text().notNull(), name: text().notNull(), contact: jsonb().notNull().default({}), tin: text(), commissionBps: integer().notNull(), paymentDay: integer().notNull(), bank: jsonb().notNull() },
+  { ...base(), slug: text().notNull(), name: text().notNull(), contact: jsonb().notNull().default({}), tin: text(), commissionBps: integer().notNull(), paymentDay: integer().notNull(), bank: jsonb().notNull(), partyId: uuid().references(() => parties.id) },
   (t) => [...indexes(t), unique().on(t.companyId, t.slug)],
 );
 
@@ -58,7 +60,7 @@ export const properties = realEstate.table(
 
 export const units = realEstate.table(
   'units',
-  { ...base(), propertyId: uuid().notNull().references(() => properties.id), label: text().notNull(), type: unitType().notNull(), floor: integer().notNull(), sizeSqm: integer().notNull(), rent: money().notNull(), hold: unitHold(), deletedAt: ts() },
+  { ...base(), propertyId: uuid().notNull().references(() => properties.id), label: text().notNull(), type: unitType().notNull(), floor: integer().notNull(), sizeSqm: integer().notNull(), rent: money().notNull(), hold: unitHold(), deletedAt: ts(), locationId: uuid().references(() => locations.id) },
   // Soft delete (for undo): a removed label can be used again.
   (t) => [...indexes(t), uniqueIndex('units_property_label_idx').on(t.propertyId, t.label).where(sql`deleted_at is null`)],
 );
@@ -77,6 +79,7 @@ export const tenants = realEstate.table(
     idNumberEnc: text(),
     idNumberBidx: text(),
     tin: text(),
+    partyId: uuid().references(() => parties.id),
   },
   (t) => [...indexes(t), unique().on(t.companyId, t.slug), index().on(t.companyId, t.phoneBidx), index().on(t.companyId, t.idNumberBidx)],
 );
@@ -212,6 +215,7 @@ export const maintenanceTickets = realEstate.table(
     photos: text().array(),
     requisitionId: uuid().references(() => requisitions.id),
     billId: uuid().references(() => bills.id),
+    workItemId: uuid(),
     /** {patch, at, byId}: what the last assign/move changed, for a short undo window. */
     undo: jsonb(),
     reportedAt: ts().notNull(),
