@@ -109,7 +109,7 @@ export class AuthService {
     const table = account.platform ? platformUsers : users;
     await this.db.update(table).set({ lastLoginAt: now }).where(eq(table.id, platformId(account.key) ?? account.key));
     this.setCsrf(http, issued.session.id);
-    return { status: 'ok' as const, next: safeNext(next) ?? (account.platform ? '/platform' : homeFor(account.role)) };
+    return { status: 'ok' as const, next: account.platform ? '/platform' : (safeNext(next) ?? homeFor(account.role)) };
   }
 
   async signIn(input: { email: string; password: string; next?: string }, http: Http) {
