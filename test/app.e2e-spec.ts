@@ -3,14 +3,16 @@ import type { INestApplication } from '@nestjs/common';
 import { NodeAdapter } from '@nestjs/platform-node';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
 
-// Needs Postgres from DATABASE_URL (pnpm db:up).
+// Needs Postgres and Redis (pnpm db:up).
 describe('Health (e2e)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication(new NodeAdapter());
+    configureApp(app);
     await app.init();
   });
 
@@ -22,5 +24,6 @@ describe('Health (e2e)', () => {
   it('GET /ready checks the database', async () => {
     const res = await request(app.getHttpServer()).get('/ready').expect(200);
     expect(res.body.info.database.status).toBe('up');
+    expect(res.body.info.redis.status).toBe('up');
   });
 });
