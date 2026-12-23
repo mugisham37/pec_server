@@ -7,7 +7,8 @@ COPY package.json pnpm-lock.yaml ./
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm typecheck && pnpm build
+# Type-check runs in CI (.github/workflows/ci.yml), not in the image build.
+RUN pnpm build
 
 FROM base AS deps
 RUN pnpm install --frozen-lockfile --prod
