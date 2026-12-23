@@ -5,7 +5,8 @@ import { sha256 } from '../shared/auth/secrets.js';
 import { Clock } from '../shared/clock.js';
 
 export const MAX_TRIES = 5;
-export const LOCK_MS = 15 * 60_000;
+// Short on purpose: a pause after repeated misses, not a long lockout.
+export const LOCK_MS = 5_000;
 
 export type Attempt = { locked: false; triesLeft: number } | { locked: true; until: string };
 

@@ -53,7 +53,7 @@ export class AccountController {
   }
 
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Post('auth/request-code')
   @HttpCode(200)
   requestCode(@Body({ schema: identifier }) body: z.output<typeof identifier>, @Req() req: Req_) {
@@ -61,7 +61,7 @@ export class AccountController {
   }
 
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Post('auth/verify-code')
   @HttpCode(200)
   async verifyCode(@Body({ schema: verifyBody }) body: z.output<typeof verifyBody>, @Req() req: Req_, @Res({ passthrough: true }) res: ServerResponse) {
@@ -69,7 +69,7 @@ export class AccountController {
   }
 
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Post('auth/password-sign-in')
   @HttpCode(200)
   async passwordSignIn(@Body({ schema: passwordSignIn }) body: z.output<typeof passwordSignIn>, @Req() req: Req_, @Res({ passthrough: true }) res: ServerResponse) {
@@ -77,7 +77,7 @@ export class AccountController {
   }
 
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Post('auth/passkey/options')
   @HttpCode(200)
   passkeyOptions(@Req() req: Req_) {
@@ -86,7 +86,7 @@ export class AccountController {
   }
 
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Post('auth/passkey/sign-in')
   @HttpCode(200)
   async passkeySignIn(@Body({ schema: passkeyBody }) body: z.output<typeof passkeyBody>, @Req() req: Req_, @Res({ passthrough: true }) res: ServerResponse) {

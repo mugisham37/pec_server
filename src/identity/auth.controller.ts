@@ -5,7 +5,7 @@ import { Public } from '../shared/auth/decorators.js';
 import { AuthService, type Http } from './auth.service.js';
 import { acceptInviteSchema, forgotSchema, resetSchema, signInSchema, token } from './identity.schemas.js';
 
-const limited = { default: { limit: 10, ttl: 60_000 } };
+const limited = { default: { limit: 60, ttl: 60_000 } };
 
 @Public()
 @Throttle(limited)

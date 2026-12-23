@@ -6,7 +6,7 @@ function fakeRedis() {
   return {
     incr: async (k: string) => (data.set(k, (data.get(k) ?? 0) + 1), data.get(k)!),
     pexpire: async () => 1,
-    pttl: async () => 900_000,
+    pttl: async () => 5_000,
     del: async (k: string) => Number(data.delete(k)),
   };
 }
@@ -14,10 +14,10 @@ function fakeRedis() {
 describe('LockoutService', () => {
   const service = () => new LockoutService(fakeRedis() as never, Clock.at('2026-12-21T09:00:00Z'));
 
-  it('locks after five failures for 15 minutes', async () => {
+  it('pauses for 5 seconds after five failures', async () => {
     const lockout = service();
     for (const left of [4, 3, 2, 1, 0]) expect(await lockout.attempt('a@b.rw')).toEqual({ locked: false, triesLeft: left });
-    expect(await lockout.attempt('A@B.rw')).toEqual({ locked: true, until: '2026-12-21T09:15:00.000Z' });
+    expect(await lockout.attempt('A@B.rw')).toEqual({ locked: true, until: '2026-12-21T09:00:05.000Z' });
   });
 
   it('starts over after a success', async () => {

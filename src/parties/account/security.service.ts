@@ -13,7 +13,7 @@ import { AccountContext, partyScope } from './account.context.js';
 import { AccountService, type Identifier, type Meta } from './account.service.js';
 
 export const MAX_PASSWORD_TRIES = 5;
-const LOCK_MS = 15 * 60_000;
+const LOCK_MS = 5_000; // a short pause after repeated misses
 const WRONG = 'That phone or email and password do not match.';
 
 /** The optional extras of a party account: password, passkeys and the devices signed in. */
@@ -89,7 +89,7 @@ export class AccountSecurityService {
           .set(fails >= MAX_PASSWORD_TRIES ? { failedSignIns: 0, lockedUntil: new Date(this.clock.now().getTime() + LOCK_MS) } : { failedSignIns: sql`${partyAccounts.failedSignIns} + 1` })
           .where(eq(partyAccounts.id, found.account.id));
       }
-      throw new AppError('invalid', locked ? 'Too many tries. Sign in with a code, or wait 15 minutes.' : WRONG);
+      throw new AppError('invalid', locked ? 'Too many tries. Wait a few seconds and try again.' : WRONG);
     }
     return this.accounts.openSession(found.account.companyId, found.account.partyId, meta);
   }
