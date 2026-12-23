@@ -44,3 +44,6 @@ A leaked secret is an incident: rotate first where safe, then investigate.
 4. Failed jobs stay in the BullMQ `failed` set; undeliverable messages in `nest_outbox.dead_letters`. Fix the cause, then retry them.
 5. Personal data exposed: notify per Rwanda's Law 058/2021 (within 48 hours to the supervisory authority).
 6. Write up cause, impact and the preventing change within a week.
+
+## First deploy: create the platform owner
+Run once after migrations, in the API image: `OWNER_EMAIL=... OWNER_PASSWORD=... node dist/database/seed/owner.js` (or `pnpm db:owner`). It creates only the platform owner, never demo data; re-running is a no-op. `pnpm db:seed` (demo company + history) refuses to run in production.
