@@ -4,7 +4,7 @@ import { base, companies, enumOf, indexes, money, pk, ts } from './common.js';
 import { accounts, finance } from './finance.js';
 
 // In the finance schema so `infra.protect_tenant_tables()` covers them.
-export const INTENT_PURPOSES = ['rent-invoice', 'ticket-order', 'shop-order', 'deposit', 'payout', 'refund', 'invoice', 'other'] as const;
+export const INTENT_PURPOSES = ['rent-invoice', 'ticket-order', 'shop-order', 'deposit', 'payout', 'refund', 'invoice', 'other', 'event-payout', 'ticket-upgrade'] as const;
 export const INTENT_METHODS = ['momo', 'airtel', 'card', 'bank', 'cash', 'manual'] as const;
 export const INTENT_STATUSES = ['created', 'pending', 'succeeded', 'failed', 'expired', 'cancelled'] as const;
 export const intentPurpose = enumOf('payment_purpose', INTENT_PURPOSES);

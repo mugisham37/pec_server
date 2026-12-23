@@ -2,11 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Tx } from '../database/database.module.js';
-import { approvalSteps, companyProfile, journalEntries, journalLines, ledgerAccounts, payrollLines, taxReturns, users } from '../database/schema/index.js';
+import { approvalSteps, companyProfile, documentTemplates, journalEntries, journalLines, ledgerAccounts, payrollLines, payrollRuns, staffRecords, taxReturns, users } from '../database/schema/index.js';
 import { TxService } from '../database/tx.service.js';
 import { latePenaltyEstimate, payrollLine, payrollTotals, type TaxRateVersion } from '../domain/payroll.js';
 import { daysBetween, periodEnd } from '../domain/dates.js';
+import { CommsService } from '../comms/comms.service.js';
+import { LEDGER } from '../finance/ledger/accounts.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
+import { PaymentsService } from '../payments/payments.service.js';
+import { renderHtml } from '../templates/templates.rules.js';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env.js';
+import { decrypt } from '../shared/auth/secrets.js';
 import { TaxRatesService } from '../org/tax-rates.service.js';
 import { ApprovalsService } from '../shared/approvals/approvals.service.js';
 import { AuditService } from '../shared/audit/audit.service.js';
@@ -16,7 +23,8 @@ import { AppError } from '../shared/errors.js';
 import { Money } from '../shared/money.js';
 import { StorageService } from '../shared/storage/storage.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
-import type { payeFileSchema, payrollLinesSchema } from './compliance.schemas.js';
+import type { payeFileSchema, payrollLinesSchema, payrollPaySchema } from './compliance.schemas.js';
+import { PAYSLIP_TEMPLATE, payrollJournal } from './payroll.rules.js';
 import { SALARIES_LEDGER, sourceUuid, TAX_LEDGER } from './tax.rules.js';
 import { TaxesService } from './taxes.service.js';
 
@@ -34,6 +42,9 @@ export class PayrollService {
     private readonly rates: TaxRatesService,
     private readonly approvals: ApprovalsService,
     private readonly taxes: TaxesService,
+    private readonly payments: PaymentsService,
+    private readonly comms: CommsService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   lines(period: string) {
@@ -44,7 +55,7 @@ export class PayrollService {
   saveLines(period: string, input: z.output<typeof payrollLinesSchema>) {
     const { companyId, userId } = CompanyContext.require();
     return this.tx.withTx(async (tx) => {
-      await this.assertOpen(tx, period);
+      await this.assertEditable(tx, period);
       const ids = input.lines.map((l) => l.userId);
       if (new Set(ids).size !== ids.length) throw new AppError('invalid', 'An employee appears twice.');
       const people = await tx.select({ id: users.id, departmentId: users.departmentId }).from(users).where(inArray(users.id, ids));
@@ -68,7 +79,7 @@ export class PayrollService {
     return this.tx.withTx(async (tx) => {
       const [line] = await tx.select().from(payrollLines).where(eq(payrollLines.id, id)).for('update');
       if (!line) throw new AppError('not-found', 'Payroll line not found.');
-      await this.assertOpen(tx, line.period);
+      await this.assertEditable(tx, line.period);
       await tx.delete(payrollLines).where(eq(payrollLines.id, id));
       await this.audit.record({ action: 'delete', entity: 'payroll', entityId: line.period, entityRef: `Payroll ${line.period}`, summary: `Removed a payroll line for ${line.period}`, module: 'taxes' });
     });
@@ -121,41 +132,154 @@ export class PayrollService {
       .orderBy(asc(approvalSteps.step));
   }
 
-  /** Salary expense per department out of the pay account; PAYE + employee RSSB withheld back in. */
-  post(user: SessionUser, period: string, accountId: string) {
-    assertCan(user, 'transactions', 'create');
+  /* Run: submit → approve → post the journal → pay the net salaries. */
+
+  private async runOf(tx: Tx, period: string, lock = false) {
+    const q = tx.select().from(payrollRuns).where(eq(payrollRuns.period, period));
+    const [run] = await (lock ? q.for('update') : q);
+    return run;
+  }
+
+  run(period: string) {
     return this.tx.withTx(async (tx) => {
       const { rows, totals } = await this.calculate(tx, period);
+      const paid = await tx.select({ id: payrollLines.id, paidAt: payrollLines.paidAt }).from(payrollLines).where(eq(payrollLines.period, period));
+      return { period, run: (await this.runOf(tx, period)) ?? null, totals, rows: rows.map((r) => ({ ...r, paidAt: paid.find((p) => p.id === r.id)?.paidAt ?? null })) };
+    });
+  }
+
+  submit(user: SessionUser, period: string, note?: string) {
+    const { companyId } = CompanyContext.require();
+    return this.tx.withTx(async (tx) => {
+      await this.assertOpen(tx, period);
+      const { rows, totals } = await this.calculate(tx, period);
       if (!rows.length) throw new AppError('invalid', `There are no payroll lines for ${period}.`);
+      const run = await this.runOf(tx, period, true);
+      if (run && run.status !== 'rejected') throw new AppError('conflict', `${period} payroll is already ${run.status}.`);
+      const set = { status: 'pending-approval' as const, gross: BigInt(totals.gross), net: BigInt(totals.net), submittedById: user.userId, approvedById: null, approvedAt: null, note: note ?? null };
+      await tx.insert(payrollRuns).values({ companyId, createdBy: user.userId, period, ...set }).onConflictDoUpdate({ target: [payrollRuns.companyId, payrollRuns.period], set });
+      await this.audit.record({ action: 'update', entity: 'payroll', entityId: period, entityRef: `Payroll ${period}`, summary: `Sent ${period} payroll for approval · ${totals.net} RWF net`, module: 'taxes' });
+      return { status: set.status };
+    });
+  }
+
+  /** A second person within their limit: never the one who submitted it. */
+  decide(user: SessionUser, period: string, approve: boolean, note?: string) {
+    if (!approve && !note) throw new AppError('invalid', 'Add a note to reject.');
+    return this.tx.withTx(async (tx) => {
+      const run = await this.runOf(tx, period, true);
+      if (run?.status !== 'pending-approval') throw new AppError('conflict', `${period} payroll is not waiting for approval.`);
+      assertCan(user, 'transactions', 'approve', { amount: Money.toNumber(run.net), requesterId: run.submittedById });
+      const status = approve ? ('approved' as const) : ('rejected' as const);
+      await tx.update(payrollRuns).set({ status, approvedById: user.userId, approvedAt: this.clock.now(), note: note ?? run.note, version: run.version + 1 }).where(eq(payrollRuns.id, run.id));
+      await this.audit.record({ action: 'update', entity: 'payroll', entityId: period, entityRef: `Payroll ${period}`, summary: `${approve ? 'Approved' : 'Rejected'} ${period} payroll`, module: 'taxes', reason: note });
+      return { status };
+    });
+  }
+
+  /** The accrual journal. No money moves here: tax returns clear 2100/2400, salary payments clear 2700. */
+  post(user: SessionUser, period: string) {
+    assertCan(user, 'transactions', 'create');
+    return this.tx.withTx(async (tx) => {
       // Serialises two posts of one month.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`payroll:${this.sourceId(period)}`}, 0))`);
       await this.assertOpen(tx, period);
+      const run = await this.runOf(tx, period, true);
+      if (run?.status !== 'approved') throw new AppError('conflict', `${period} payroll must be approved before it is posted.`);
+      const { rows, totals } = await this.calculate(tx, period);
+      if (BigInt(totals.gross) !== run.gross || BigInt(totals.net) !== run.net) throw new AppError('conflict', 'Pay or rates changed since approval. Send it for approval again.');
       const today = this.clock.today();
       const date = periodEnd(period) < today ? periodEnd(period) : today;
-      const source = { type: 'payroll', id: this.sourceId(period), ref: `PAYROLL-${period}` };
-      const common = { accountId, date, source, counterparty: 'Staff payroll' };
-      // Withholdings first, so the account never dips below zero while salaries go out gross.
-      await this.ledger.moveMoney(tx, { ...common, amount: BigInt(totals.paye + totals.rssbEmployee), direction: 'in', ledgerCode: TAX_LEDGER.paye, memo: `PAYE and RSSB withheld ${period}` });
-      for (const department of DEPT_ORDER) {
-        const gross = rows.filter((r) => r.departmentId === department).reduce((s, r) => s + r.gross, 0);
-        if (gross > 0) await this.ledger.moveMoney(tx, { ...common, amount: BigInt(gross), direction: 'out', ledgerCode: SALARIES_LEDGER, departmentId: department, memo: `Salaries ${period} · ${department}` });
-      }
-      // Move the employee RSSB share to its own payable and accrue the employer share, so both returns clear.
-      const employee = BigInt(totals.rssbEmployee);
-      const employer = BigInt(totals.rssbTotal - totals.rssbEmployee);
-      await this.ledger.post(tx, {
+      const { entryId } = await this.ledger.post(tx, {
         date,
-        memo: `RSSB contributions ${period}`,
-        source: { type: 'payroll-accrual', id: sourceUuid(source.id, 'accrual'), ref: source.ref },
-        lines: [
-          { account: TAX_LEDGER.paye, debit: employee },
-          { account: SALARIES_LEDGER, debit: employer },
-          { account: TAX_LEDGER.rssb, credit: employee + employer },
-        ],
+        memo: `Payroll ${period}`,
+        source: { type: 'payroll', id: this.sourceId(period), ref: `PAYROLL-${period}` },
+        lines: payrollJournal(rows, totals, DEPT_ORDER),
       });
+      for (const r of rows) await tx.update(payrollLines).set({ net: BigInt(r.net) }).where(eq(payrollLines.id, r.id));
+      await tx.update(payrollRuns).set({ status: 'posted', version: run.version + 1 }).where(eq(payrollRuns.id, run.id));
       await this.audit.record({ action: 'post', entity: 'payroll', entityId: period, entityRef: `Payroll ${period}`, summary: `Posted ${period} payroll · ${totals.gross} RWF gross`, module: 'taxes' });
-      return { gross: BigInt(totals.gross), net: BigInt(totals.net) };
+      return { entryId, gross: BigInt(totals.gross), net: BigInt(totals.net) };
     });
+  }
+
+  /** One payout intent per unpaid line, each in its own transaction so one failure doesn't stop the rest. */
+  async paySalaries(user: SessionUser, period: string, input: z.output<typeof payrollPaySchema>) {
+    const lines = await this.tx.withTx((tx) =>
+      tx.select({ id: payrollLines.id, net: payrollLines.net, paidAt: payrollLines.paidAt, name: users.name, phoneEnc: users.phoneEnc })
+        .from(payrollLines)
+        .innerJoin(users, eq(users.id, payrollLines.userId))
+        .where(eq(payrollLines.period, period)),
+    );
+    const due = lines.filter((l) => l.net && !l.paidAt && (!input.lineIds || input.lineIds.includes(l.id)));
+    if (!due.length) throw new AppError('conflict', 'Nothing is waiting to be paid. Post the run first.');
+    const wallet = input.method === 'momo' || input.method === 'airtel';
+    const key = this.config.get('PII_KEY', { infer: true });
+    const failed: { name: string; error: string }[] = [];
+    let sent = 0;
+    for (const l of due) {
+      try {
+        const phone = l.phoneEnc ? decrypt(key, l.phoneEnc) : undefined;
+        if (wallet && !phone) throw new AppError('invalid', 'No phone number on file.');
+        const intent = await this.payments.createIntent(user, { purpose: 'payout', subject: { type: 'payroll-line', id: l.id }, method: input.method, phone, accountId: input.accountId });
+        if (wallet) await this.payments.start(intent.id);
+        else await this.payments.recordManual(user, { intentId: intent.id, channel: input.method as 'bank' | 'cash', accountId: input.accountId, reference: input.reference });
+        sent++;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e;
+        failed.push({ name: l.name, error: e.message });
+      }
+    }
+    return { sent, failed };
+  }
+
+  /* Payslips */
+
+  private async slip(tx: Tx, period: string, lineId: string) {
+    const { rows } = await this.calculate(tx, period);
+    const row = rows.find((r) => r.id === lineId);
+    if (!row) throw new AppError('not-found', 'Payslip not found.');
+    const [company] = await tx.select().from(companyProfile);
+    const [template] = await tx.select().from(documentTemplates).where(and(eq(documentTemplates.name, 'Payslip'), eq(documentTemplates.active, true)));
+    const data = { company: company?.name ?? '', period, ...row, rssbNumber: row.rssbNumber ?? '-' };
+    return { userId: row.userId, name: row.name, net: row.net, html: renderHtml(`Payslip ${period}`, template?.body ?? PAYSLIP_TEMPLATE, data) };
+  }
+
+  /** `onlyUser` limits it to that person's own slip. */
+  payslip(period: string, lineId: string, onlyUser?: string) {
+    return this.tx.withTx(async (tx) => {
+      const run = await this.runOf(tx, period);
+      const slip = await this.slip(tx, period, lineId);
+      if (onlyUser && (slip.userId !== onlyUser || run?.status !== 'posted')) throw new AppError('not-found', 'Payslip not found.');
+      return { html: slip.html };
+    });
+  }
+
+  mySlips(userId: string) {
+    return this.tx.withTx(async (tx) => ({
+      items: await tx.select({ id: payrollLines.id, period: payrollLines.period, net: payrollLines.net, paidAt: payrollLines.paidAt }).from(payrollLines).where(and(eq(payrollLines.userId, userId), sql`${payrollLines.net} is not null`)).orderBy(desc(payrollLines.period)),
+    }));
+  }
+
+  sendPayslips(period: string) {
+    return this.tx.withTx(async (tx) => {
+      if ((await this.runOf(tx, period))?.status !== 'posted') throw new AppError('conflict', 'Post the run first.');
+      const { rows } = await this.calculate(tx, period);
+      const contacts = await tx.select({ id: users.id, email: users.email, phoneEnc: users.phoneEnc }).from(users).where(inArray(users.id, rows.map((r) => r.userId)));
+      const key = this.config.get('PII_KEY', { infer: true });
+      for (const r of rows) {
+        const c = contacts.find((u) => u.id === r.userId);
+        await this.comms.send('payslip.ready', { userId: r.userId, name: r.name, email: c?.email, phone: c?.phoneEnc ? decrypt(key, c.phoneEnc) : undefined }, { period, net: r.net.toLocaleString('en-US') }, { type: 'payroll-line', id: r.id });
+      }
+      return { sent: rows.length };
+    });
+  }
+
+  /** Fills the month from the staff records of employees who sign in (casuals are paid through requisitions). */
+  async fromStaff(period: string) {
+    const staff = await this.tx.withTx((tx) => tx.select().from(staffRecords).where(and(eq(staffRecords.status, 'active'), eq(staffRecords.category, 'employee'), sql`${staffRecords.userId} is not null`, sql`${staffRecords.basic} > 0`, sql`${staffRecords.startDate} <= ${periodEnd(period)}`)));
+    if (!staff.length) throw new AppError('invalid', 'No active employee has pay on their staff record.');
+    return this.saveLines(period, { lines: staff.map((s) => ({ userId: s.userId!, basic: s.basic, allowances: s.allowances, departmentId: s.departmentId, rssbNumber: s.rssbNumber ?? undefined })) });
   }
 
   sendForApproval(user: SessionUser, period: string, note?: string) {
@@ -217,6 +341,12 @@ export class PayrollService {
 
   private sourceId(period: string) {
     return sourceUuid(CompanyContext.require().companyId, 'payroll', period);
+  }
+
+  private async assertEditable(tx: Tx, period: string) {
+    await this.assertOpen(tx, period);
+    const run = await this.runOf(tx, period);
+    if (run && run.status !== 'rejected') throw new AppError('conflict', `${period} payroll is ${run.status}. Reject it before changing lines.`);
   }
 
   private async assertOpen(tx: Tx, period: string) {
@@ -292,7 +422,7 @@ export class PayrollService {
       books: {
         posted: books.salaries > 0n,
         ...books,
-        matches: books.salaries > 0n && books.salaries === BigInt(calc.totals.gross) && books.withheld === BigInt(calc.totals.paye + calc.totals.rssbEmployee),
+        matches: books.salaries > 0n && books.salaries === BigInt(calc.totals.gross) && books.withheld === BigInt(calc.totals.paye),
       },
     };
   }

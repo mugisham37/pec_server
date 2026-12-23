@@ -73,6 +73,34 @@ export class SupportController {
   create(@CurrentUser() me: SessionUser, @Body({ schema: s.ticketSchema }) body: z.output<typeof s.ticketSchema>) {
     return this.support.create(me, body);
   }
+
+  @Get(':id')
+  @SignedIn()
+  get(@CurrentUser() me: SessionUser, @Param('id', { schema: id }) ticketId: string) {
+    return this.support.get(me, ticketId);
+  }
+
+  @Post(':id/assign')
+  @HttpCode(200)
+  @SignedIn()
+  assign(@CurrentUser() me: SessionUser, @Param('id', { schema: id }) ticketId: string, @Body({ schema: s.assignSchema }) body: z.output<typeof s.assignSchema>) {
+    return this.support.assign(me, ticketId, body.assigneeUserId);
+  }
+
+  @Post(':id/status')
+  @HttpCode(200)
+  @SignedIn()
+  status(@CurrentUser() me: SessionUser, @Param('id', { schema: id }) ticketId: string, @Body({ schema: s.statusSchema }) body: z.output<typeof s.statusSchema>) {
+    return this.support.setStatus(me, ticketId, body.status);
+  }
+
+  @Post(':id/reply')
+  @HttpCode(200)
+  @SignedIn()
+  @Idempotent()
+  reply(@CurrentUser() me: SessionUser, @Param('id', { schema: id }) ticketId: string, @Body({ schema: s.replySchema }) body: z.output<typeof s.replySchema>) {
+    return this.support.reply(me, ticketId, body.body);
+  }
 }
 
 @Controller('api/public/v1/contact')
@@ -109,5 +137,20 @@ export class AccountSupportController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   open(@Body({ schema: s.accountTicketSchema }) body: z.output<typeof s.accountTicketSchema>) {
     return this.support.openForParty(AccountContext.require().partyId, body);
+  }
+
+  @Post(':id/reply')
+  @HttpCode(200)
+  @AccountRoute()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  reply(@Param('id', { schema: id }) ticketId: string, @Body({ schema: s.replySchema }) body: z.output<typeof s.replySchema>) {
+    return this.support.replyForParty(AccountContext.require().partyId, ticketId, body.body);
+  }
+
+  @Post(':id/rate')
+  @HttpCode(200)
+  @AccountRoute()
+  rate(@Param('id', { schema: id }) ticketId: string, @Body({ schema: s.ratingSchema }) body: z.output<typeof s.ratingSchema>) {
+    return this.support.rateForParty(AccountContext.require().partyId, ticketId, body);
   }
 }

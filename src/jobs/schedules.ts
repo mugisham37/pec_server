@@ -7,6 +7,7 @@ export const TZ = 'Africa/Kigali';
 export const SCHEDULES = {
   'checkout-expiry': '* * * * *',
   'late-fees': '0 1 * * *',
+  rentals: '15 1 * * *',
   'kpi-snapshots': '30 1 * * *',
   'audit-verify': '0 2 * * *',
   cleanup: '30 3 * * *',

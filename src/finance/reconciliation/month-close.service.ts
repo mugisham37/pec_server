@@ -152,7 +152,8 @@ export class MonthCloseService {
     ];
   }
 
-  get(period: string) {
+  async get(period: string) {
+    await this.audit.drain();
     return this.tx.withTx(async (tx) => {
       const mc = await this.row(tx, period);
       const tasks = await this.tasks(tx, period);

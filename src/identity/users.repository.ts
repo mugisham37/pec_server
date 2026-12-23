@@ -4,6 +4,7 @@ import { loginEvents, roles, users } from '../database/schema/index.js';
 import { TxService } from '../database/tx.service.js';
 import type { RoleGrants } from '../domain/permissions.js';
 import type { RoleSlug } from '../domain/people.js';
+import { CacheBus } from '../shared/cache-bus.js';
 import { keyset } from '../shared/pagination.js';
 
 export type UserRow = typeof users.$inferSelect;
@@ -12,7 +13,10 @@ export type UserFilter = { role?: string; department?: string; status?: string; 
 /** Every query runs in the session's company (RLS). */
 @Injectable()
 export class UsersRepository {
-  constructor(private readonly tx: TxService) {}
+  constructor(
+    private readonly tx: TxService,
+    private readonly bus: CacheBus,
+  ) {}
 
   list(filter: UserFilter, limit: number) {
     const k = keyset(filter.sort, { name: users.name, email: users.email, role: users.role, status: users.status, createdAt: users.createdAt }, 'createdAt', users.id, filter.cursor);
@@ -67,6 +71,7 @@ export class UsersRepository {
         .where(and(eq(users.id, id), eq(users.version, version ?? current.version)))
         .returning(),
     );
+    await this.bus.bust();
     return row;
   }
 

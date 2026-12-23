@@ -43,6 +43,15 @@ export class FinanceGateway {
     return account?.id ?? accountFor(tx, method);
   }
 
+  /** The account a method's money lands in. */
+  accountFor(tx: Tx, method: PaymentMethod) {
+    return this.accountId(tx, method);
+  }
+
+  cashAccount(tx: Tx) {
+    return this.accountId(tx, 'cash');
+  }
+
   private async move(tx: Tx, c: Cash, direction: 'in' | 'out', ledgerCode: string) {
     const { transactionId } = await this.ledger.moveMoney(tx, {
       accountId: await this.accountId(tx, c.method, c.accountId),

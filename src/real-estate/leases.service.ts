@@ -331,7 +331,7 @@ export class LeasesService {
     return this.tx.withTx((tx) => this.insertLease(tx, user, input, true));
   }
 
-  private async insertLease(tx: Tx, user: SessionUser, input: s.In<typeof s.createLeaseSchema> & { renewalOfId?: string; end?: string }, existing = false) {
+  private async insertLease(tx: Tx, user: SessionUser, input: s.In<typeof s.createLeaseSchema> & { renewalOfId?: string; end?: string }, existing = false, draft = false) {
     const { companyId } = CompanyContext.require();
     // The unit row lock serialises two lettings of the same unit.
     const [unit] = await tx.select().from(units).where(and(eq(units.id, input.unitId), isNull(units.deletedAt))).for('update');
@@ -341,7 +341,7 @@ export class LeasesService {
     const bad = existing ? undefined : leaseTermsError(input.start, this.clock.today());
     if (bad) throw new AppError('invalid', bad);
     const end = input.end ?? addDays(addMonths(input.start, input.months), -1);
-    const [clash] = await tx.select({ ref: leases.ref }).from(leases).where(and(eq(leases.unitId, unit.id), eq(leases.status, 'active'), lte(leases.start, end), gte(leases.end, input.start))).limit(1);
+    const [clash] = await tx.select({ ref: leases.ref }).from(leases).where(and(eq(leases.unitId, unit.id), inArray(leases.status, ['active', 'draft']), lte(leases.start, end), gte(leases.end, input.start))).limit(1);
     if (clash) throw new AppError('conflict', `${unit.label} was just leased by someone else (${clash.ref}). Pick another unit.`);
     if (unit.hold === 'maintenance') throw new AppError('conflict', `${unit.label} is under maintenance. Take it off hold first.`);
 
@@ -349,21 +349,47 @@ export class LeasesService {
     // History of an existing tenancy was settled outside this system.
     const from = existing ? `${periodOf(this.clock.today())}-01` : input.start;
     const ref = await this.numbering.next(tx, companyId, 'lease');
-    const [lease] = await tx.insert(leases).values({ ...terms, companyId, createdBy: user.userId, ref, end, status: 'active' }).returning();
+    const [lease] = await tx.insert(leases).values({ ...terms, companyId, createdBy: user.userId, ref, end, status: draft ? 'draft' : 'active' }).returning();
 
-    const schedule = rentSchedule({ start: input.start, end, rent: Number(input.rent + (input.serviceCharge ?? 0n)), frequency: input.frequency, dueDay: input.dueDay });
-    const charges = [
-      ...(input.deposit > 0n && input.start >= from ? [{ period: periodOf(input.start), amount: input.deposit, dueDate: input.start, kind: 'deposit' as const }] : []),
-      ...schedule.filter((r) => r.dueDate >= from || input.start >= from).map((r) => ({ period: r.period, amount: BigInt(r.amount), dueDate: r.dueDate < input.start ? input.start : r.dueDate, kind: 'rent' as const })),
-    ];
-    const rows = [];
-    for (const c of charges) rows.push({ ...c, companyId, createdBy: user.userId, leaseId: lease!.id, ref: await this.numbering.next(tx, companyId, 'rent-invoice') });
-    const invoices = rows.length ? await tx.insert(rentInvoices).values(rows).returning() : [];
+    const invoices = draft ? [] : await this.charge(tx, user, lease!, from);
 
     await this.audit.record({ action: 'create', entity: 'lease', entityId: lease!.id, entityRef: ref, summary: `Created lease ${ref} for ${tenant.name} · ${unit.label}` });
     await searchable(this.search, tx, 'lease', lease!.id, `${ref} · ${tenant.name}`, `/real-estate/leases/${ref}`, unit.label);
     const { companyId: _, ...out } = lease!;
     return { lease: out, schedule: invoices.filter((i) => i.kind === 'rent').map(({ companyId: _c, ...i }) => i) };
+  }
+
+  /** The rent and deposit charges of a lease, from `from` on. */
+  private async charge(tx: Tx, user: SessionUser, lease: typeof leases.$inferSelect, from: string) {
+    const { companyId } = CompanyContext.require();
+    const { start, end } = lease;
+    const extras = BigInt((lease.terms as { extras?: { monthly: number }[] } | null)?.extras?.reduce((n, e) => n + e.monthly, 0) ?? 0);
+    const schedule = rentSchedule({ start, end, rent: Number(lease.rent + (lease.serviceCharge ?? 0n) + extras), frequency: lease.frequency, dueDay: lease.dueDay });
+    const charges = [
+      ...(lease.deposit > 0n && start >= from ? [{ period: periodOf(start), amount: lease.deposit, dueDate: start, kind: 'deposit' as const }] : []),
+      ...schedule.filter((r) => r.dueDate >= from || start >= from).map((r) => ({ period: r.period, amount: BigInt(r.amount), dueDate: r.dueDate < start ? start : r.dueDate, kind: 'rent' as const })),
+    ];
+    const rows = [];
+    for (const c of charges) rows.push({ ...c, companyId, createdBy: user.userId, leaseId: lease.id, ref: await this.numbering.next(tx, companyId, 'rent-invoice') });
+    return rows.length ? await tx.insert(rentInvoices).values(rows).returning() : [];
+  }
+
+  createDraft(user: SessionUser, input: s.In<typeof s.createLeaseSchema>) {
+    assertRe(user, 'create');
+    return this.tx.withTx((tx) => this.insertLease(tx, user, input, false, true));
+  }
+
+  /** A signed draft goes live and raises its charges. */
+  activate(user: SessionUser, leaseId: string) {
+    assertRe(user, 'edit');
+    return this.tx.withTx(async (tx) => {
+      const lease = await this.lockLease(tx, { id: leaseId });
+      if (lease.status !== 'draft') throw new AppError('conflict', 'Only a draft lease can be activated.');
+      const [row] = await tx.update(leases).set({ status: 'active', version: bump(leases.version) }).where(eq(leases.id, lease.id)).returning();
+      await this.charge(tx, user, row!, lease.start);
+      await this.audit.record({ action: 'update', entity: 'lease', entityId: lease.id, entityRef: lease.ref, summary: `Activated lease ${lease.ref}` });
+      return row!;
+    });
   }
 
   renew(user: SessionUser, ref: string, input: s.In<typeof s.renewSchema>) {
@@ -476,7 +502,8 @@ export class LeasesService {
       const lines = v.allocate(items, input.amount).map((l) => ({ ...l, id: uuidv7() }));
       const paidAt = date === today ? this.clock.now() : new Date(at(date, '12:00'));
       const parts = [
-        { code: LEDGER.rent, what: 'Rent', lines: lines.filter((l) => l.item.kind !== 'deposit') },
+        { code: LEDGER.rent, what: 'Rent', lines: lines.filter((l) => l.item.kind !== 'deposit' && !v.RECHARGES.includes(l.item.kind)) },
+        { code: LEDGER.otherIncome, what: 'Charges', lines: lines.filter((l) => v.RECHARGES.includes(l.item.kind)) },
         { code: LEDGER.deposits, what: 'Deposit', lines: lines.filter((l) => l.item.kind === 'deposit') },
       ].filter((p) => p.lines.length);
       const moved: string[] = [];

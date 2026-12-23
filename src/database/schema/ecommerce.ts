@@ -46,6 +46,19 @@ export const products = ecommerce.table(
     lowStockAt: integer().notNull().default(0),
     maxStock: integer(),
     barcode: text(),
+    description: text().notNull().default(''),
+    /** Storage keys or https URLs, in display order. `image` stays the first one. */
+    images: jsonb().$type<string[]>().notNull().default([]),
+    specs: jsonb().$type<{ name: string; value: string }[]>().notNull().default([]),
+    brand: text(),
+    /** commerce.shop_categories; the old `category` enum stays for reports. */
+    categoryId: uuid(),
+    tags: jsonb().$type<string[]>().notNull().default([]),
+    unit: text().notNull().default('piece'),
+    packSize: integer().notNull().default(1),
+    seoTitle: text(),
+    seoDescription: text(),
+    channels: jsonb().$type<('web' | 'pos' | 'whatsapp')[]>().notNull().default(['web', 'pos', 'whatsapp']),
     pendingPrice: money(),
     status: productStatus().notNull().default('active'),
     allowNegativeStock: boolean().notNull().default(false),
@@ -57,8 +70,8 @@ export const products = ecommerce.table(
 
 export const variants = ecommerce.table(
   'variants',
-  { ...base(), productId: uuid().notNull().references(() => products.id), sku: text().notNull(), options: jsonb().notNull().default({}), price: money() },
-  (t) => [...indexes(t), unique().on(t.companyId, t.sku)],
+  { ...base(), productId: uuid().notNull().references(() => products.id), sku: text().notNull(), options: jsonb().notNull().default({}), price: money(), barcode: text() },
+  (t) => [...indexes(t), unique().on(t.companyId, t.sku), unique().on(t.companyId, t.barcode)],
 );
 
 /** Append-only; stock on hand = sum(qty). */

@@ -83,6 +83,10 @@ export class BillsService implements OnModuleInit, ApprovalSubjectHandler {
         .where(and(where, k.after))
         .orderBy(...k.orderBy)
         .limit(q.limit + 1);
+      const page = k.page(rows, q.limit);
+      const view = { ...page, items: page.items.map((b) => ({ ...b, total: billTotal(b) })) };
+      // Counts and totals with the first page only; later pages reuse them.
+      if (q.cursor) return view;
       const [shown] = await tx.select({ n: sql<number>`count(*)`.mapWith(Number), amount: sql<string>`coalesce(sum(${amount}), 0)` }).from(bills).where(where);
       const week = addDays(this.clock.today(), 7);
       const [owed] = await tx
@@ -101,10 +105,8 @@ export class BillsService implements OnModuleInit, ApprovalSubjectHandler {
         })
         .from(bills);
       const { toReview, ...rest } = counts;
-      const page = k.page(rows, q.limit);
       return {
-        ...page,
-        items: page.items.map((b) => ({ ...b, total: billTotal(b) })),
+        ...view,
         total: shown.n,
         counts: { ...rest, 'to-review': toReview },
         summary: { total: BigInt(shown.amount), owed: { total: BigInt(owed.total), thisWeek: BigInt(owed.thisWeek), later: BigInt(owed.total) - BigInt(owed.thisWeek) } },

@@ -1,4 +1,4 @@
-import { boolean, index, integer, text, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, jsonb, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
 import { enumOf, companies, pk, platform, stamps, ts } from './common.js';
 
 export { companies, platform };
@@ -52,3 +52,38 @@ export const impersonations = platform.table(
   },
   (t) => [index().on(t.platformUserId), index().on(t.companyId, t.startedAt)],
 );
+
+/** Per-company module switches; no row means enabled. */
+export const companyFeatures = platform.table(
+  'company_features',
+  { companyId: uuid().notNull().references(() => companies.id), feature: text().notNull(), enabled: boolean().notNull(), updatedAt: ts().notNull().defaultNow() },
+  (t) => [primaryKey({ columns: [t.companyId, t.feature] })],
+);
+
+/** Append-only (trigger in the migration), one hash chain for the whole platform. */
+export const platformAuditEvents = platform.table('audit_events', {
+  seq: bigint({ mode: 'number' }).primaryKey(),
+  at: ts().notNull(),
+  actorId: uuid().notNull(),
+  action: text().notNull(),
+  entity: text().notNull(),
+  entityId: text().notNull(),
+  companyId: uuid().references(() => companies.id),
+  summary: text().notNull(),
+  reason: text(),
+  detail: jsonb(),
+  prevHash: text().notNull(),
+  hash: text().notNull(),
+});
+
+export const announcements = platform.table('announcements', {
+  id: pk(),
+  message: text().notNull(),
+  level: text().notNull().default('info'),
+  /** Where the banner shows: console, site, account. */
+  surfaces: text().array().notNull(),
+  startsAt: ts().notNull().defaultNow(),
+  endsAt: ts(),
+  removedAt: ts(),
+  ...stamps(),
+});

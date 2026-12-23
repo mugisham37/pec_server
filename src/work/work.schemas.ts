@@ -63,3 +63,6 @@ export const contactSchema = z
     team: DepartmentId.default('admin'),
   })
   .refine((v) => v.email || v.phone, 'Give an email or a phone number.');
+export const replySchema = z.object({ body: z.string().trim().min(1).max(4000) });
+export const ratingSchema = z.object({ rating: z.coerce.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() });
+export const assignSchema = z.object({ assigneeUserId: z.uuid().nullable() });

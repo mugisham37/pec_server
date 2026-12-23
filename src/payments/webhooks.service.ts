@@ -18,6 +18,8 @@ import { CompanyContext } from '../shared/tenancy.js';
 import './payment.events.js';
 
 type CommsProvider = Parameters<CommsWebhooks['handle']>[0];
+/** A signed callback about an attempt older than this is kept for audit but not acted on; reconciliation settles late money. */
+export const REPLAY_WINDOW_MS = 72 * 3_600_000;
 export const isCommsProvider = (p: string): p is CommsProvider => ['africastalking', 'pindo', 'whatsapp', 'simulator'].includes(p);
 const KEEP = (headers: Hook['headers']) => Object.fromEntries(Object.entries(headers).filter(([k]) => k !== 'authorization' && k !== 'cookie'));
 
@@ -62,7 +64,7 @@ export class WebhooksService {
           .onConflictDoNothing()
           .returning({ id: providerEvents.id });
         // A redelivery conflicts on the dedupe key and queues nothing.
-        if (stored && ok) await this.outbox.enqueue(tx, { type: 'payment.webhook', payload: { eventId: stored.id, attemptId: attempt.id } });
+        if (stored && ok && Date.now() - attempt.createdAt.getTime() < REPLAY_WINDOW_MS) await this.outbox.enqueue(tx, { type: 'payment.webhook', payload: { eventId: stored.id, attemptId: attempt.id } });
       }),
     );
     if (!ok) throw new AppError('forbidden', 'Bad signature.');

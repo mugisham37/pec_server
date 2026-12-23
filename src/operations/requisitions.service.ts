@@ -110,6 +110,9 @@ export class RequisitionsService implements OnModuleInit, ApprovalSubjectHandler
       const items = await this.repo.items(tx, rows.map((r) => r.id));
       const page = k.page(rows, q.limit);
       const n = sql<number>`count(*)`.mapWith(Number);
+      const view = { items: await this.rows(tx, user, page.items.map((r) => toRequisition(r, items.get(r.id)!))), nextCursor: page.nextCursor };
+      // Counts, KPIs and filter choices with the first page only; later pages reuse them.
+      if (q.cursor) return view;
       // Tab counts ignore the tab itself.
       const byStatus = await tx.select({ status: requisitions.status, n }).from(requisitions).where(and(...filters)).groupBy(requisitions.status);
       const counts: Record<string, number> = { all: 0 };
@@ -133,8 +136,7 @@ export class RequisitionsService implements OnModuleInit, ApprovalSubjectHandler
       const scoped = await tx.selectDistinct({ requesterId: requisitions.requesterId }).from(requisitions).where(and(...conditions));
       const askers = await this.repo.names(tx, scoped.map((x) => x.requesterId));
       return {
-        items: await this.rows(tx, user, page.items.map((r) => toRequisition(r, items.get(r.id)!))),
-        nextCursor: page.nextCursor,
+        ...view,
         total: counts[q.stage ?? 'all'] ?? 0,
         counts,
         needsMe,

@@ -89,7 +89,7 @@ export const quantitySchema = z.object({ extra: count });
 
 export const orderSchema = z.object({
   lines: z
-    .array(z.object({ ticketTypeId: uuid, qty: z.number().int().min(0).max(1000) }))
+    .array(z.object({ ticketTypeId: uuid, qty: z.number().int().min(0).max(1000), seatIds: z.array(uuid).max(100).optional() }))
     .min(1)
     .max(30),
   buyerName: text(1, 120),

@@ -1,15 +1,84 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import { uuid } from '../identity/identity.schemas.js';
 import { CurrentUser, PlatformOnly } from '../shared/auth/decorators.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
-import { companiesQuery, companyStatusSchema, createCompanySchema, impersonateSchema, platformStatusSchema, platformUserSchema, platformUsersQuery, reasonSchema } from './platform.schemas.js';
+import { AnnouncementsService } from './announcements.service.js';
+import { announcementSchema, companiesQuery, companyStatusSchema, createCompanySchema, impersonateSchema, modulesSchema, platformAuditQuery, platformRoleSchema, platformStatusSchema, platformUserSchema, platformUsersQuery, reasonSchema } from './platform.schemas.js';
 import { PlatformService } from './platform.service.js';
+import { SystemHealthService } from './system-health.service.js';
 
+/** `/api/platform/v1`; `/api/v1/platform` is the old path, kept for one release. */
 @PlatformOnly()
-@Controller('platform')
+@Controller(['api/platform/v1', 'platform'])
 export class PlatformController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly announcements: AnnouncementsService,
+    private readonly health: SystemHealthService,
+  ) {}
+
+  @Get('companies/:id/users')
+  companyUsers(@Param('id', { schema: uuid }) id: string, @Query({ schema: platformUsersQuery }) query: z.output<typeof platformUsersQuery>) {
+    return this.platform.companyUsers(id, query);
+  }
+
+  @Put('companies/:id/modules')
+  @PlatformOnly('platform-owner')
+  modules(@CurrentUser() me: SessionUser, @Param('id', { schema: uuid }) id: string, @Body({ schema: modulesSchema }) body: z.output<typeof modulesSchema>) {
+    return this.platform.setModules(me, id, body);
+  }
+
+  @Post('users/:id/role')
+  @HttpCode(204)
+  @PlatformOnly('platform-owner')
+  async userRole(@CurrentUser() me: SessionUser, @Param('id', { schema: uuid }) id: string, @Body({ schema: platformRoleSchema }) body: z.output<typeof platformRoleSchema>) {
+    await this.platform.setPlatformUserRole(me, id, body.role);
+  }
+
+  @Get('audit')
+  audit(@Query({ schema: platformAuditQuery }) query: z.output<typeof platformAuditQuery>) {
+    return this.platform.listAudit(query);
+  }
+
+  @Post('audit/verify')
+  @HttpCode(200)
+  verifyAudit() {
+    return this.platform.verifyAudit();
+  }
+
+  @Get('health')
+  system() {
+    return this.health.system();
+  }
+
+  @Get('health/queues')
+  queues() {
+    return this.health.queueStats();
+  }
+
+  @Get('announcements')
+  list() {
+    return this.announcements.list();
+  }
+
+  @Post('announcements')
+  @PlatformOnly('platform-owner')
+  announce(@CurrentUser() me: SessionUser, @Body({ schema: announcementSchema }) body: z.output<typeof announcementSchema>) {
+    return this.announcements.create(me.impersonating?.platformUserId ?? me.userId, body);
+  }
+
+  @Delete('announcements/:id')
+  @HttpCode(204)
+  @PlatformOnly('platform-owner')
+  async removeAnnouncement(@CurrentUser() me: SessionUser, @Param('id', { schema: uuid }) id: string) {
+    await this.announcements.remove(me.impersonating?.platformUserId ?? me.userId, id);
+  }
+
+  @Get('impersonation')
+  current(@CurrentUser() me: SessionUser) {
+    return this.platform.currentImpersonation(me);
+  }
 
   @Get('companies')
   companies(@Query({ schema: companiesQuery }) query: z.output<typeof companiesQuery>) {
@@ -70,14 +139,12 @@ export class PlatformController {
   }
 
   @Post('impersonation')
-  @PlatformOnly('platform-owner')
   impersonate(@CurrentUser() me: SessionUser, @Body({ schema: impersonateSchema }) body: z.output<typeof impersonateSchema>) {
     return this.platform.impersonate(me, body);
   }
 
   @Delete('impersonation')
   @HttpCode(204)
-  @PlatformOnly('platform-owner')
   async end(@CurrentUser() me: SessionUser) {
     await this.platform.endImpersonation(me);
   }

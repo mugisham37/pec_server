@@ -63,7 +63,7 @@ export const TicketSale = Base.extend({
   /** VAT-inclusive total = qty × price. */
   total: Money.nonnegative(),
   method: PaymentMethod,
-  channel: z.enum(["box-office", "online", "momo-link", "corporate", "imported", "comp"]),
+  channel: z.enum(["box-office", "online", "momo-link", "corporate", "imported", "comp", "agent"]),
   /** One checkout = one order; a basket with two categories is two sales sharing it. */
   orderRef: Ref.optional(),
   reference: z.string().optional(),

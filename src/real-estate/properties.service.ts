@@ -133,7 +133,7 @@ export class PropertiesService {
         rows: rows.map((r) => ({ ...r, tenant: r.lease && tenant(r.lease.tenantId) })),
         arrears: v.arrearsRows(book, asOf, property.id).map((r) => ({ ...r, tenant: tenant(r.tenantId) })),
         tickets: book.tickets
-          .filter((m) => m.propertyId === property.id)
+          .filter((m) => m.propertyId === property.id && !m.ref.startsWith('EX-')) // landlord expenses are money, not repairs
           .sort((a, b) => b.reportedAt.getTime() - a.reportedAt.getTime())
           .map((m) => ({ ...m, assigneeName: people.find((u) => u.id === m.assigneeId)?.name })),
         leases: leases.map((lease) => ({ lease, tenant: tenant(lease.tenantId), unit: book.units.find((u) => u.id === lease.unitId) })),

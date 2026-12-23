@@ -16,6 +16,7 @@ import {
   tenants,
   units,
 } from '../database/schema/real-estate.js';
+import { rentalRecords } from '../database/schema/rentals.js';
 import { kigaliDate } from '../domain/dates.js';
 import type { Lease } from '../domain/real-estate.js';
 import { decrypt } from '../shared/auth/secrets.js';
@@ -80,9 +81,15 @@ export class BookRepository {
       leases: leaseRows.map(leaseRow),
       invoices: invoiceRows.map(clean),
       payments: paymentRows.map(paymentRow),
-      tickets: tickets.map(ticketRow),
+      tickets: [...tickets.map(ticketRow), ...(wide ? await this.expenses(tx, ids.properties) : [])],
       payouts: payoutRows.map(payoutRow),
     };
+  }
+
+  /** Expenses paid for a landlord read like landlord-charged repairs on the statement. */
+  private async expenses(tx: Tx, propertyIds: string[]): Promise<TicketRow[]> {
+    const rows = await tx.select().from(rentalRecords).where(and(eq(rentalRecords.kind, 'expenses'), inArray(rentalRecords.propertyId, propertyIds)));
+    return rows.map((r) => ({ id: r.id, ref: r.ref, propertyId: r.propertyId!, unitId: null, title: r.data.description as string, cost: r.amount, chargeTo: 'landlord', status: 'done', priority: 'low', category: 'other', description: '', reportedAt: r.createdAt, resolvedOn: r.dueOn }) as unknown as TicketRow);
   }
 
   /** Master data only (what commission rates are read from). All landlords and properties when no ids are given. */

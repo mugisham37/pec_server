@@ -11,6 +11,7 @@ import { CurrentUser, PlatformOnly } from '../shared/auth/decorators.js';
 import { decrypt, encrypt } from '../shared/auth/secrets.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
 import { AppError } from '../shared/errors.js';
+import { PlatformAuditService } from '../shared/platform-audit.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { ProviderRegistry } from './provider-registry.js';
 import { CAPABILITY } from './provider.types.js';
@@ -25,6 +26,7 @@ export class ProvidersController {
     private readonly config: ConfigService<Env, true>,
     private readonly registry: ProviderRegistry,
     private readonly audit: AuditService,
+    private readonly platformAudit: PlatformAuditService,
   ) {}
 
   /** Credential values never leave the server: only which keys are set. */
@@ -52,6 +54,7 @@ export class ProvidersController {
     await CompanyContext.run({ companyId: body.companyId, userId: createdBy }, () =>
       this.audit.record({ action: 'update', entity: 'provider-setting', entityId: row!.id, entityRef: body.provider, summary: `Set ${body.provider} ${body.capability} to ${body.mode}${body.enabled ? '' : ' (off)'}${sealed ? ', new credentials' : ''}` }),
     );
+    await this.platformAudit.record({ actorId: createdBy, action: 'update', entity: 'provider-setting', entityId: row!.id, companyId: body.companyId, summary: `Set ${body.provider} ${body.capability} to ${body.mode}${body.enabled ? '' : ' (off)'}${sealed ? ', new credentials' : ''}` });
     return { id: row!.id };
   }
 

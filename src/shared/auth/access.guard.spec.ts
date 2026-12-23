@@ -13,6 +13,7 @@ function run(access: Access | undefined, user: Partial<Principal> = {}, req: { m
     { get: () => 'secret' } as never,
     Clock.at('2026-12-21T09:00:00+02:00'),
     { canActivate: async () => true } as never,
+    { assert: async () => undefined } as never,
   );
   const request = {
     method: req.method ?? 'GET',

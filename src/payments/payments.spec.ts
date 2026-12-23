@@ -55,7 +55,7 @@ describe('markSucceeded', () => {
 
 describe('webhooks', () => {
   it('queues a delivery once and refuses a forged one', async () => {
-    const attempt = { id: reference, companyId: 'c', provider: 'momo' };
+    const attempt = { id: reference, companyId: 'c', provider: 'momo', createdAt: new Date() };
     const stored = new Set<string>();
     const tx = {
       insert: () => ({

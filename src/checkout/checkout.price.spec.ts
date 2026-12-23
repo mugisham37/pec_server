@@ -5,7 +5,7 @@ const variant = '00000000-0000-4000-8000-000000000001';
 
 /** Catalogue rows come from a stub; the pricing path (catalogue → price list → promotions → VAT) is real. */
 function service() {
-  const rows = [{ variant: { id: variant, price: null }, product: { id: 'P', name: 'Kettle', price: 10_000n, status: 'active', category: 'home-kitchen' } }];
+  const rows = [{ variant: { id: variant, price: null }, product: { id: 'P', name: 'Kettle', price: 10_000n, status: 'active', category: 'home-kitchen', channels: ['web'] } }];
   const tx = { select: () => ({ from: () => ({ innerJoin: () => ({ where: async () => rows }) }) }) };
   const selling = {
     lists: async () => [{ id: 'l', active: true, startsAt: null, endsAt: null, priority: 0, partyIds: ['vip'], items: [{ type: 'variant', sellableId: variant, price: 1n, minQty: 1 }] }],

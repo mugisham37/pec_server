@@ -92,7 +92,7 @@ export const RentInvoice = Base.extend({
   period: Period,
   amount: Money.positive(),
   dueDate: IsoDate,
-  kind: z.enum(["rent", "late-fee", "deposit"]),
+  kind: z.enum(["rent", "late-fee", "deposit", "service-charge", "utility", "extra"]),
 });
 export type RentInvoice = z.infer<typeof RentInvoice>;
 

@@ -240,23 +240,24 @@ describe('PEC flows (e2e)', () => {
     const discovery = new DiscoveryService(app.get(ModulesContainer, { strict: false }));
     return discovery.getControllers().flatMap(({ metatype }) => {
       const type = metatype as Type;
-      const base = String(Reflect.getMetadata('path', type) ?? '');
-      return Object.getOwnPropertyNames(type.prototype).flatMap((name) => {
+      // A controller or route may answer on several paths (old aliases).
+      const bases = [Reflect.getMetadata('path', type) ?? ''].flat() as string[];
+      return bases.flatMap((base) => Object.getOwnPropertyNames(type.prototype).flatMap((name) => {
         const handler = type.prototype[name] as object;
         if (name === 'constructor' || typeof handler !== 'function') return [];
-        const path = Reflect.getMetadata('path', handler) as string | undefined;
-        if (path === undefined) return [];
+        const paths = Reflect.getMetadata('path', handler) as string | string[] | undefined;
+        if (paths === undefined) return [];
+        return [paths].flat().map((path) => {
         const url = `/${base}/${path}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1');
         const access = (Reflect.getMetadata(ACCESS, handler) ?? Reflect.getMetadata(ACCESS, type)) as { kind: string } | undefined;
-        return [
-          {
+        return {
             method: RequestMethod[Reflect.getMetadata('method', handler) as RequestMethod].toLowerCase() as 'get',
             url,
             filled: url.replace(/:period/g, '2026-11').replace(/:(id|userId|taskId|incomeId)\b/g, '00000000-0000-4000-8000-000000000000').replace(/:\w+/g, 'missing-record'),
             access,
-          },
-        ];
-      });
+          };
+        });
+      }));
     });
   }
 

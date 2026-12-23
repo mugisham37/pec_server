@@ -8,6 +8,7 @@ import { events, venues } from '../database/schema/events.js';
 import { StockRepository } from '../ecommerce/stock.repository.js';
 import { EventsRepository, type EventRow } from '../events/events.repository.js';
 import { summary } from '../events/events.rules.js';
+import { admitsOf, policyOf, priceNow, unlocked } from '../events/ops/policy.js';
 import { seatsOf } from '../locations/locations.service.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
@@ -69,7 +70,7 @@ export class CatalogService {
       const rows = await tx
         .select()
         .from(products)
-        .where(and(eq(products.status, 'active'), q.category ? sql`${products.category}::text = ${q.category}` : undefined, q.q ? or(ilike(products.name, like(q.q)), ilike(products.sku, like(q.q))) : undefined))
+        .where(and(eq(products.status, 'active'), sql`${products.channels} ? 'web'`, q.category ? sql`${products.category}::text = ${q.category}` : undefined, q.q ? or(ilike(products.name, like(q.q)), ilike(products.sku, like(q.q))) : undefined))
         .orderBy(asc(products.name), asc(products.id))
         .limit(q.limit + 1)
         .offset(offset);
@@ -108,26 +109,27 @@ export class CatalogService {
     return e;
   }
 
-  private async availability(tx: Tx, ev: EventRow) {
+  private async availability(tx: Tx, ev: EventRow, accessCode?: string) {
     const snapshot = await this.eventsRepo.snapshot(tx, [ev.id]);
     const held = await tx.execute(sql`select ticket_type_id as id, sum(qty)::int as qty from commerce.holds where event_id = ${ev.id} and status = 'active' and expires_at > ${this.clock.now().toISOString()} group by 1`);
     const holding = new Map((held as unknown as { rows: { id: string; qty: number }[] }).rows.map((r) => [r.id, r.qty]));
     const lists = await this.selling.lists(tx);
     const today = this.clock.today();
-    return summary(ev, snapshot)
-      .byType.filter((b) => !(b.ticketType as { inviteOnly?: boolean }).inviteOnly)
-      .map((b) => {
+    const open = await unlocked(tx, ev.id, accessCode, today);
+    const { bookingFee } = await policyOf(tx, ev.id);
+    const shown = summary(ev, snapshot).byType.filter((b) => !(b.ticketType as { inviteOnly?: boolean }).inviteOnly || open.has(b.ticketType.id));
+    return Promise.all(shown.map(async (b) => {
         const t = b.ticketType as (typeof snapshot.types)[number] & { id: string; name: string; price: bigint; perks: string | null; description: string | null; maxPerOrder: number | null; paused: boolean; salesStart: string; salesEnd: string };
         const left = Math.max(0, b.left - (holding.get(t.id) ?? 0));
         const onSale = ev.status === 'on-sale' && !t.paused && today >= t.salesStart && today <= t.salesEnd && left > 0;
-        return { id: t.id, name: t.name, price: unitPrice(t.price, { type: 'ticket-type', id: t.id, qty: 1 }, lists, this.clock.now()), perks: t.perks, description: t.description, maxPerOrder: t.maxPerOrder, onSale, soldOut: left === 0, lowStock: left > 0 && left <= 20 ? left : undefined };
-      });
+        return { id: t.id, name: t.name, price: unitPrice(await priceNow(tx, t, 1, today), { type: 'ticket-type', id: t.id, qty: 1 }, lists, this.clock.now()), fee: bookingFee, admits: await admitsOf(tx, t.id), perks: t.perks, description: t.description, maxPerOrder: t.maxPerOrder, onSale, soldOut: left === 0, lowStock: left > 0 && left <= 20 ? left : undefined };
+    }));
   }
 
-  event(slug: string) {
+  event(slug: string, accessCode?: string) {
     return this.tx.withTx(async (tx) => {
       const ev = await this.published(tx, slug);
-      return { ...this.card(ev), ticketTypes: await this.availability(tx, ev) };
+      return { ...this.card(ev), ticketTypes: await this.availability(tx, ev, accessCode) };
     });
   }
 

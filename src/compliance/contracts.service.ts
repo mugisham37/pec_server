@@ -128,6 +128,12 @@ export class ContractsService implements OnModuleInit, ApprovalSubjectHandler {
         .limit(query.limit + 1);
       const page = k.page(rows, query.limit, (r) => r.contract.id);
 
+      const view = {
+        ...page,
+        items: page.items.map(({ contract, ownerName }) => ({ contract, ownerName, state: contractState(contract, today), monthly: contractMonthly(contract) })),
+      };
+      // KPIs and the people list with the first page only.
+      if (query.cursor) return view;
       const soon = addDays(today, CONTRACT_EXPIRING_DAYS);
       const n = (where: ReturnType<typeof sql>) => sql<number>`count(*) filter (where ${where})`.mapWith(Number);
       const [kpis] = await tx
@@ -140,12 +146,7 @@ export class ContractsService implements OnModuleInit, ApprovalSubjectHandler {
         .from(contracts)
         .where(and(visible, isNull(contracts.archivedAt)));
 
-      return {
-        ...page,
-        kpis,
-        users: await this.activeUsers(tx),
-        items: page.items.map(({ contract, ownerName }) => ({ contract, ownerName, state: contractState(contract, today), monthly: contractMonthly(contract) })),
-      };
+      return { ...view, kpis, users: await this.activeUsers(tx) };
     });
   }
 

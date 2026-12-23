@@ -43,8 +43,8 @@ export class PublicController {
   }
 
   @Get('events/:slug')
-  event(@Slug() slug: string) {
-    return this.catalog.event(slug);
+  event(@Slug() slug: string, @Query('code') code?: string) {
+    return this.catalog.event(slug, code?.slice(0, 40));
   }
 
   @Get('events/:slug/availability')

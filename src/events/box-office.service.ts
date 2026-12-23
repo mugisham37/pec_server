@@ -23,6 +23,7 @@ import { DomainEventHandlers } from '../shared/outbox/events.js';
 import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { assertEvents, assertOpen } from './context.js';
+import { admitsOf, priceNow } from './ops/policy.js';
 import { clean, EventsRepository, eventView, type EventRow } from './events.repository.js';
 import { otherIncomeOf, qrToken, splitVat, summary, ticketCode } from './events.rules.js';
 import type { OrderInput } from './events.schemas.js';
@@ -93,11 +94,18 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     return rows.flatMap((r) => (r.email ? [r.email] : []));
   }
 
-  /** Queues the ticket codes of an order to the buyer's phone and/or email. */
-  private async sendTickets(tx: Tx, ev: EventRow, orderRef: string, codes: string[], via: { sms: boolean; email: boolean }) {
-    if (via.sms) await this.outbox.enqueue(tx, { type: 'events.holder-sms', payload: { eventId: ev.id, orderRef, message: `${ev.name}: ${codes.join(' ')}`.slice(0, 160) } });
-    if (via.email)
-      await this.outbox.enqueue(tx, { type: 'events.holder-email', payload: { eventId: ev.id, orderRef, subject: `Your tickets for ${ev.name}`, message: `Order ${orderRef}\n\nTicket codes:\n${codes.join('\n')}` } });
+  /** Sends the order's e-ticket link on every channel the buyer gave; comms delivers after commit. */
+  async sendTickets(tx: Tx, ev: EventRow, orderRef: string, codes: string[], via: { sms: boolean; email: boolean }) {
+    if (!codes.length || (!via.sms && !via.email)) return;
+    const [sale] = await tx.select({ phone: ticketSales.buyerPhone, email: ticketSales.buyerEmail, partyId: ticketSales.partyId }).from(ticketSales).where(eq(ticketSales.orderRef, orderRef)).limit(1);
+    const link = `${this.config.get('SITE_ORIGIN', { infer: true })}/tickets/t/${codes[0]}`;
+    await this.comms.send(
+      'ticket.issued',
+      { phone: via.sms ? sale?.phone : undefined, email: via.email ? sale?.email : undefined },
+      { event: ev.name, ref: orderRef, link },
+      { type: 'event', id: ev.id },
+      { channels: ['sms', 'email', 'whatsapp'] },
+    );
   }
 
   private async codes(tx: Tx, saleIds: string[]) {
@@ -121,7 +129,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     });
   }
 
-  private async accountId(tx: Tx, method: Method, id?: string | null) {
+  async accountId(tx: Tx, method: Method, id?: string | null) {
     const [account] = await tx
       .select({ id: accounts.id })
       .from(accounts)
@@ -133,7 +141,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
   }
 
   /** Money in/out of an account against `ledgerCode`, with the VAT inside the amount moved to VAT payable. */
-  private async move(
+  async move(
     tx: Tx,
     m: Pick<MoneyMovement, 'accountId' | 'amount' | 'direction' | 'ledgerCode' | 'memo' | 'source' | 'method' | 'counterparty' | 'reference'> & { vat?: boolean },
   ) {
@@ -212,7 +220,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
         const left = Math.max(0, line.left - held);
         if (qty > left) throw new AppError('conflict', left ? `Only ${left} ${type.name} tickets left.` : `${type.name} is sold out.`);
         if (type.maxPerOrder && qty > type.maxPerOrder) throw new AppError('invalid', `Max ${type.maxPerOrder} per order.`);
-        const total = comp ? 0n : BigInt(qty) * type.price;
+        const total = comp ? 0n : BigInt(qty) * (await priceNow(tx, type, qty, this.clock.today()));
         const accountId = total && !corporate ? await this.accountId(tx, method, input.accountId) : null;
         const ref = await this.numbering.next(tx, companyId, 'ticket');
         const [sale] = await tx
@@ -257,6 +265,8 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
           sale.transactionId = transactionId;
         }
         issued.push(...(await this.issue(tx, ev, sale)));
+        const seats = input.lines.filter((l) => l.ticketTypeId === ticketTypeId).flatMap((l) => l.seatIds ?? []);
+        if (seats.length) await this.takeSeats(tx, ev.id, ticketTypeId, sales[0]?.ref ?? ref, seats, qty);
         sales.push(sale);
       }
       const orderRef = sales[0].ref;
@@ -266,11 +276,26 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     });
   }
 
-  private issue(tx: Tx, ev: EventRow, sale: Sale) {
+  /** Seats sold over the counter are kept as converted holds, which is what the public seat map reads. */
+  private async takeSeats(tx: Tx, eventId: string, ticketTypeId: string, orderRef: string, seats: string[], qty: number) {
+    if (new Set(seats).size !== qty) throw new AppError('invalid', 'Choose one seat per ticket.');
+    const taken = await tx
+      .select({ id: holds.id })
+      .from(holds)
+      .where(and(eq(holds.eventId, eventId), eq(holds.kind, 'seat'), inArray(holds.refId, seats), sql`(${holds.status} = 'converted' and exists (select 1 from events.ticket_sales s where s.order_ref = ${holds.orderRef} and s.event_id = ${eventId} and s.status <> 'refunded') or ${holds.status} = 'active' and ${holds.expiresAt} > ${this.clock.now().toISOString()})`))
+      .limit(1);
+    if (taken.length) throw new AppError('conflict', 'One of those seats was just taken.');
+    const { companyId, userId } = CompanyContext.require();
+    await tx.insert(holds).values(seats.map((refId) => ({ companyId, createdBy: userId, token: orderRef, kind: 'seat' as const, refId, ticketTypeId, eventId, qty: 1, status: 'converted' as const, expiresAt: this.clock.now(), orderRef })));
+  }
+
+  async issue(tx: Tx, ev: EventRow, sale: Sale) {
+    // A bundle, table or family ticket admits several people per unit sold.
+    const n = sale.qty * (await admitsOf(tx, sale.ticketTypeId));
     return tx
       .insert(tickets)
       .values(
-        Array.from({ length: sale.qty }, (_, k) => ({
+        Array.from({ length: n }, (_, k) => ({
           companyId: sale.companyId,
           createdBy: sale.createdBy,
           code: ticketCode(ev.name),
@@ -288,7 +313,7 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     tx: Tx,
     ev: EventRow,
     lines: { ticketTypeId: string; qty: number; total: bigint }[],
-    order: { buyer: { name: string; phone: string; email?: string }; method: Method; channel: 'online' | 'box-office'; note?: string },
+    order: { buyer: { name: string; phone: string; email?: string }; method: Method; channel: 'online' | 'box-office' | 'agent'; note?: string },
   ) {
     const { companyId, userId } = CompanyContext.require();
     const { buyer } = order;
@@ -453,8 +478,12 @@ export class BoxOfficeService implements ApprovalSubjectHandler, OnModuleInit {
     if (used) throw new AppError('conflict', 'A ticket on this order was already used at the door.');
   }
 
-  private async postRefund(tx: Tx, sale: Sale, reason: string) {
-    if (sale.total)
+  /** Set by the ticket life-cycle service: true when the money goes back through the payment provider. */
+  refundViaProvider?: (tx: Tx, sale: Sale, reason: string) => Promise<boolean>;
+
+  async postRefund(tx: Tx, sale: Sale, reason: string) {
+    const sent = sale.total ? await this.refundViaProvider?.(tx, sale, reason) : false;
+    if (sale.total && !sent)
       await this.move(tx, {
         accountId: await this.accountId(tx, sale.method, sale.accountId),
         amount: sale.total,

@@ -6,14 +6,18 @@ import { AccountService } from './account/account.service.js';
 import { CommsOtpSender } from '../comms/otp-sender.js';
 import { OtpSender } from './account/otp-sender.js';
 import { PartiesController } from './parties.controller.js';
+import { DataRequestsModule } from './data-requests.module.js';
 import { PartyRecordsService } from './parties.service.js';
+import { TimelineService } from './timeline.service.js';
 
 /** Parties and their accounts. Global: other modules' `@AccountRoute()`s are guarded from here. */
 @Global()
 @Module({
+  imports: [DataRequestsModule],
   controllers: [PartiesController, AccountController],
   providers: [
     PartyRecordsService,
+    TimelineService,
     AccountService,
     { provide: OtpSender, useClass: CommsOtpSender },
     { provide: APP_GUARD, useClass: AccountGuard },

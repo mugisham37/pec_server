@@ -72,6 +72,7 @@ export class UiStateService {
 
   /** Files are built by the client; the audit trail is the history of what each person exported. */
   private async exports(me: SessionUser) {
+    await this.audit.drain();
     const rows = await this.tx.withTx((tx) =>
       tx
         .select()

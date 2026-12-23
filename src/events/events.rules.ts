@@ -22,9 +22,10 @@ const CHANNEL_LABEL: Record<TicketSale['channel'], string> = {
   corporate: 'Bank transfer (corporate)',
   imported: 'Imported (external)',
   comp: 'Complimentary',
+  agent: 'Agent',
 };
 /** Static routes under /events: never a slug. */
-const RESERVED = ['list', 'calendar', 'sell', 'check-in', 'reports', 'new', 'import', 'venues', 'overview', 'assignees', 'price-suggestions', 'stream'];
+const RESERVED = ['list', 'calendar', 'sell', 'check-in', 'reports', 'new', 'import', 'venues', 'overview', 'assignees', 'price-suggestions', 'stream', 'manage'];
 
 export type OtherIncome = { id: string; kind: 'sponsorship' | 'vendor-fees'; label: string; amount: string; count: number; received: boolean };
 export type EventLike = { id: string; capacity: number; status: Event['status']; startsAt: Date; endsAt: Date; otherIncome?: unknown };

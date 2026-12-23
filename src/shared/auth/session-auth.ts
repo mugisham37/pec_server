@@ -7,7 +7,9 @@ import { companies, impersonations, platformUsers, roles, users } from '../../da
 import { approvalLimit } from '../../domain/rules.js';
 import type { RoleGrants } from '../../domain/permissions.js';
 import type { RoleSlug } from '../../domain/people.js';
+import { CacheBus } from '../cache-bus.js';
 import { Clock } from '../clock.js';
+import { TtlCache } from '../ttl-cache.js';
 import type { SessionUser } from './session-user.js';
 
 export type Principal = Omit<SessionUser, 'mfa'>;
@@ -23,21 +25,25 @@ export const platformKey = (id: string) => `p:${id}`;
 export const platformId = (key: string) => (key.startsWith('p:') ? key.slice(2) : null);
 export const IMPERSONATION_MS = 60 * 60_000;
 
-/** Loads the current user on every request, so role, status and company changes apply at once. */
+/** Who the session is, cached 2 s; role, status and company changes clear it through `CacheBus`. */
 @Injectable()
 export class SessionAuth extends SessionCookieProvider<Principal> {
+  private readonly principals = new TtlCache<Principal | null>(2_000);
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly clock: Clock,
     registry: AuthenticationRegistry,
+    bus: CacheBus,
   ) {
     super();
+    bus.on(() => this.principals.clear());
     registry.registerProvider(this, { order: 0 });
   }
 
   protected async validate(session: SessionRecord): Promise<Principal | null> {
     const pid = platformId(session.userId);
-    return pid ? this.platform(pid) : this.company(session.userId);
+    return this.principals.get(session.userId, () => (pid ? this.platform(pid) : this.company(session.userId)));
   }
 
   private async company(userId: string): Promise<Principal | null> {

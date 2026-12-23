@@ -1,7 +1,7 @@
 import { bigint, boolean, index, integer, jsonb, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { DocumentFolder } from '../../domain/compliance.js';
 import { AuditAction, NotificationType } from '../../domain/people.js';
-import { enumOf, base, indexes, ts } from './common.js';
+import { enumOf, base, indexes, ts, companies } from './common.js';
 import { users } from './identity.js';
 
 export const records = snakeCase.schema('records');
@@ -53,6 +53,16 @@ export const comments = records.table(
   'comments',
   { ...base(), entityType: text().notNull(), entityId: uuid().notNull(), authorId: uuid().notNull().references(() => users.id), text: text().notNull() },
   (t) => [...indexes(t), index().on(t.companyId, t.entityType, t.entityId)],
+);
+
+/**
+ * Audit events waiting to be chained. Requests only insert; `AuditService.drain` (worker, or a reader)
+ * moves them into `audit_events` in id order, so request transactions never wait on the chain lock.
+ */
+export const auditQueue = records.table(
+  'audit_queue',
+  { id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(), companyId: uuid().notNull().references(() => companies.id), event: jsonb().notNull() },
+  (t) => [index().on(t.companyId, t.id)],
 );
 
 /** Append-only (trigger), hash chained per company. shortcut: not partitioned, partition by month before it grows large. */

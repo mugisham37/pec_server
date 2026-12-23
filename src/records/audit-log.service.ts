@@ -59,7 +59,8 @@ export class AuditLogService {
     private readonly clock: Clock,
   ) {}
 
-  list(me: SessionUser, query: z.output<typeof auditQuery>) {
+  async list(me: SessionUser, query: z.output<typeof auditQuery>) {
+    await this.audit.drain();
     const k = keyset(query.sort, { at: auditEvents.seq, action: auditEvents.action, entityRef: auditEvents.entityRef, risk: auditEvents.risk }, '-at', auditEvents.id, query.cursor);
     return this.tx.withTx(async (tx) => {
       const { actor, scope } = await this.scope(tx, me);
@@ -71,12 +72,16 @@ export class AuditLogService {
         .orderBy(...k.orderBy)
         .limit(query.limit + 1);
       const page = k.page(rows, query.limit);
-      const [{ total }] = await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(auditEvents).where(where);
-      const actors = await tx.selectDistinct({ actorId: auditEvents.actorId }).from(auditEvents).where(scoped(scope, me.userId));
+      // Totals and filter choices with the first page only; later pages reuse them.
+      const first = query.cursor
+        ? undefined
+        : {
+            total: (await tx.select({ total: sql<number>`count(*)`.mapWith(Number) }).from(auditEvents).where(where))[0]!.total,
+            actors: await this.people(tx, await tx.selectDistinct({ actorId: auditEvents.actorId }).from(auditEvents).where(scoped(scope, me.userId))),
+          };
       return {
         ...page,
-        total,
-        actors: await this.people(tx, actors),
+        ...first,
         items: page.items.map((r) => view(r, scope)),
         users: await this.people(tx, page.items),
         scope,
@@ -87,7 +92,8 @@ export class AuditLogService {
     });
   }
 
-  get(me: SessionUser, id: string) {
+  async get(me: SessionUser, id: string) {
+    await this.audit.drain();
     return this.tx.withTx(async (tx) => {
       const { scope } = await this.scope(tx, me);
       const [row] = await tx.select().from(auditEvents).where(and(eq(auditEvents.id, id), scoped(scope, me.userId)));
@@ -101,7 +107,8 @@ export class AuditLogService {
     return this.audit.verify(CompanyContext.require().companyId);
   }
 
-  export(me: SessionUser, input: z.output<typeof auditExportSchema>) {
+  async export(me: SessionUser, input: z.output<typeof auditExportSchema>) {
+    await this.audit.drain();
     return this.tx.withTx(async (tx) => {
       const { scope } = await this.scope(tx, me);
       if (scope === 'own') throw new AppError('forbidden', 'You can only view your own activity.');

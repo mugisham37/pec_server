@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { Can, CurrentUser, SignedIn } from '../shared/auth/decorators.js';
 import type { SessionUser } from '../shared/auth/session-user.js';
@@ -35,6 +36,14 @@ export class CommsController {
   @Can('settings', 'view')
   preview(@Body({ schema: s.previewSchema }) body: z.output<typeof s.previewSchema>) {
     return this.admin.preview(body);
+  }
+
+  @Post('templates/test')
+  @HttpCode(200)
+  @Can('settings', 'edit')
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  test(@Body({ schema: s.testSchema }) body: z.output<typeof s.testSchema>) {
+    return this.admin.test(body);
   }
 
   @Patch('templates/:id')

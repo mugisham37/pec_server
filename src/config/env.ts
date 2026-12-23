@@ -33,9 +33,16 @@ export const envSchema = z
     TICKET_QR_SECRET: secret,
     /** Public origin of pec_web: CORS, CSRF origin checks, links in mail. */
     APP_ORIGIN: z.url().default('http://localhost:3000'),
+    /** The public site: ticket, RSVP and survey links point here. */
+    SITE_ORIGIN: z.url().default('http://site.localhost:3000'),
+    /** Google Wallet service account; without it passes are unsigned. */
+    GOOGLE_WALLET_ISSUER_ID: z.string().optional(),
+    GOOGLE_WALLET_EMAIL: z.string().optional(),
+    GOOGLE_WALLET_PRIVATE_KEY: z.string().optional(),
     CORS_ORIGINS: z
       .string()
-      .default('http://localhost:3000')
+      // The console, public site and platform console are three origins of the same web app.
+      .default('http://localhost:3000,http://site.localhost:3000,http://admin.localhost:3000')
       .transform((s) =>
         s
           .split(',')
@@ -45,6 +52,8 @@ export const envSchema = z
     THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
     TRUST_PROXY: z.string().default('loopback'), // e.g. 'loopback', 'uniquelocal' or hop count behind the load balancer
     SWAGGER_ENABLED: z.stringbool().default(true),
+    /** Cloudflare Turnstile on public checkout and the waiting room; unset uses the simulator, which refuses in production. */
+    TURNSTILE_SECRET: z.string().optional(),
     /** Outside messages; the simulator refuses to send in production. */
     SMS_PROVIDER: z.enum(['simulator', 'africastalking', 'pindo']).default('simulator'),
     SMS_SENDER: z.string().optional(),

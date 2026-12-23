@@ -31,6 +31,8 @@ export const DEFAULT_TEMPLATES: Record<string, [string, string]> = {
   'maintenance.update': ['Repair {{ref}}', 'Repair {{ref}}: {{body}}'],
   'application.update': ['Your application', 'Hello {{name}}, {{body}}'],
   'viewing.booked': ['Viewing booked', 'Hello {{name}}, your viewing of {{unit}} is booked for {{when}}.'],
+  'payslip.ready': ['Your payslip for {{period}}', 'Hello {{name}}, your {{period}} pay is {{net}} RWF net. Sign in to see the payslip.'],
+  'support.reply': ['Re: {{subject}} ({{ref}})', 'PEC support ({{ref}}): {{body}}'],
   generic: ['{{title}}', '{{body}}'],
 };
 

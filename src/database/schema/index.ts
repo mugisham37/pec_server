@@ -19,3 +19,6 @@ export * from './payments.js';
 export * from './templates.js';
 export * from './work.js';
 export * from './analytics.js';
+export * from './rentals.js';
+export * from './shop.js';
+export * from './events-v2.js';

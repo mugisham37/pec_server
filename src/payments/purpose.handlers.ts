@@ -1,6 +1,8 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
+import { payrollLines } from '../database/schema/compliance.js';
+import { users } from '../database/schema/identity.js';
 import { customers, orders } from '../database/schema/ecommerce.js';
 import { ticketSales } from '../database/schema/events.js';
 import { requisitions } from '../database/schema/operations.js';
@@ -12,6 +14,7 @@ import { OrdersRepository } from '../ecommerce/orders.repository.js';
 import { OrdersService } from '../ecommerce/orders.service.js';
 import { BoxOfficeService } from '../events/box-office.service.js';
 import { assertEvents } from '../events/context.js';
+import { splitVat } from '../events/events.rules.js';
 import { LEDGER } from '../finance/ledger/accounts.js';
 import { LedgerService } from '../finance/ledger/ledger.service.js';
 import { RequisitionsRepository } from '../operations/requisitions.repository.js';
@@ -99,8 +102,10 @@ export class PurposeHandlers implements OnModuleInit {
     this.registry.register({
       purposes: ['payout'],
       authorize: (user) => assertCan(user, 'transactions', 'create'),
-      describe: (tx, subject, wanted, user) => (subject.type === 'requisition' ? this.describeRequisition(tx, subject, wanted, user) : this.describePayout(tx, subject, wanted)),
+      describe: (tx, subject, wanted, user) =>
+        subject.type === 'requisition' ? this.describeRequisition(tx, subject, wanted, user) : subject.type === 'payroll-line' ? this.describeSalary(tx, subject, wanted) : this.describePayout(tx, subject, wanted),
       apply: async (tx, intent, actor, b) => {
+        if (intent.subjectType === 'payroll-line') return this.bookSalary(tx, intent, b);
         if (intent.subjectType === 'payout') return this.landlordMoney.payPayout(intent.subjectId!, b.accountId);
         const r = one(await tx.select({ ref: requisitions.ref }).from(requisitions).where(eq(requisitions.id, intent.subjectId!)), 'Request');
         const method = b.method === 'airtel' ? 'momo' : b.method === 'card' ? 'bank' : b.method;
@@ -145,6 +150,31 @@ export class PurposeHandlers implements OnModuleInit {
     return { amount, direction: 'in', partyId: tenant?.partyId, name: tenant?.name, label: `Rent ${lease.ref}` };
   }
 
+  private async describeSalary(tx: Tx, subject: Subject, wanted: Wanted): Promise<Described> {
+    const l = one(await tx.select().from(payrollLines).where(eq(payrollLines.id, id(subject))), 'Payslip');
+    if (!l.net) throw new AppError('conflict', 'Post the payroll run first.');
+    if (l.paidAt) throw new AppError('conflict', 'This salary was already paid.');
+    const [person] = await tx.select({ name: users.name }).from(users).where(eq(users.id, l.userId));
+    return { amount: exact(wanted, l.net), direction: 'out', phone: wanted.phone, name: person?.name, label: `Salary ${l.period} · ${person?.name ?? ''}` };
+  }
+
+  /** Clears net salaries payable (2700). */
+  private async bookSalary(tx: Tx, intent: Intent, b: Booking) {
+    await this.ledger.moveMoney(tx, {
+      accountId: b.accountId,
+      amount: intent.amount,
+      direction: 'out',
+      ledgerCode: LEDGER.salariesPayable,
+      date: this.clock.today(),
+      memo: intent.metadata.label ?? 'Salary',
+      source: { type: 'payment-intent', id: intent.id },
+      counterparty: intent.metadata.name,
+      reference: b.reference,
+      method: b.method,
+    });
+    await tx.update(payrollLines).set({ paidAt: this.clock.today() }).where(eq(payrollLines.id, intent.subjectId!));
+  }
+
   private async describePayout(tx: Tx, subject: Subject, wanted: Wanted): Promise<Described> {
     const p = one(await tx.select().from(payouts).where(eq(payouts.id, id(subject))), 'Payout');
     if (p.status !== 'approved') throw new AppError('conflict', p.status === 'paid' ? 'This payout was already paid.' : 'This payout is still waiting for approval.');
@@ -183,5 +213,14 @@ export class PurposeHandlers implements OnModuleInit {
       reference: b.reference,
       method: b.method,
     });
+    // Ticket prices include VAT: handing the money back takes the VAT back too.
+    const vat = original.appliedAt && original.purpose === 'ticket-order' ? splitVat(intent.amount).vat : 0n;
+    if (vat)
+      await this.ledger.post(tx, {
+        date: this.clock.today(),
+        memo: `VAT · ${intent.metadata.label ?? 'Refund'}`,
+        source: { type: 'payment-intent', id: intent.id },
+        lines: [{ account: LEDGER.vat, debit: vat }, { account: LEDGER.salesReturns, credit: vat }],
+      });
   }
 }

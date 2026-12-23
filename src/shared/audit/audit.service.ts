@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { TxService } from '../../database/tx.service.js';
-import { auditEvents } from '../../database/schema/index.js';
+import { auditEvents, auditQueue } from '../../database/schema/index.js';
 import { auditModule, auditRisk, canonicalJson, GENESIS_HASH } from '../../domain/audit.js';
 import type { AuditAction } from '../../domain/people.js';
 import { createHash } from 'node:crypto';
@@ -70,25 +70,18 @@ export class AuditService {
     private readonly clock: Clock,
   ) {}
 
-  /** Appends to the company's chain, inside the caller's transaction when there is one. */
+  /**
+   * Queues an event inside the caller's transaction when there is one (it commits or rolls back with
+   * the write). No lock: `drain` chains it afterwards.
+   */
   record(input: AuditInput) {
     const { companyId, userId } = CompanyContext.require();
     return this.tx.withTx(async (tx) => {
-      // One writer per company chain until commit; also covers the empty chain, which has no row to lock.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`audit:${companyId}`}, 0))`);
-      const [head] = await tx
-        .select({ seq: auditEvents.seq, hash: auditEvents.hash })
-        .from(auditEvents)
-        .where(eq(auditEvents.companyId, companyId))
-        .orderBy(desc(auditEvents.seq))
-        .limit(1);
       const entity = { type: input.entity, id: input.entityId };
       const module = input.module ?? auditModule({ entity });
-      const prevHash = head?.hash ?? GENESIS_HASH;
-      const row = {
+      const event = {
         id: uuidv7(),
         companyId,
-        seq: head ? head.seq + 1 : 0,
         actorId: userId ?? null,
         action: input.action,
         entityType: input.entity,
@@ -109,13 +102,50 @@ export class AuditService {
         onBehalfOfId: input.onBehalfOfId ?? null,
         affects: input.affects ?? null,
       };
-      await tx.insert(auditEvents).values({ ...row, createdBy: row.actorId, prevHash, hash: hashAudit(row, prevHash) });
-      return { id: row.id, seq: row.seq };
+      await tx.insert(auditQueue).values({ companyId, event: jsonSafe(event) });
+      return { id: event.id };
     });
   }
 
+  /** Appends every queued event of one company to its chain. Safe to call from anywhere, any number of times. */
+  drain(companyId = CompanyContext.require().companyId): Promise<number> {
+    return CompanyContext.run({ companyId }, () =>
+      this.tx.withTx(async (tx) => {
+        const next = () => tx.select().from(auditQueue).where(eq(auditQueue.companyId, companyId)).orderBy(asc(auditQueue.id)).limit(500);
+        if (!(await next()).length) return 0;
+        // One chainer per company; each statement after the lock sees what the previous holder committed.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`audit:${companyId}`}, 0))`);
+        const [head] = await tx
+          .select({ seq: auditEvents.seq, hash: auditEvents.hash })
+          .from(auditEvents)
+          .where(eq(auditEvents.companyId, companyId))
+          .orderBy(desc(auditEvents.seq))
+          .limit(1);
+        let seq = head ? head.seq + 1 : 0;
+        let prevHash = head?.hash ?? GENESIS_HASH;
+        let done = 0;
+        for (;;) {
+          const queued = await next();
+          if (!queued.length) return done;
+          const rows = queued.map(({ event }) => {
+            const e = event as Omit<Row, 'seq' | 'at' | 'hash' | 'prevHash'> & { at: string };
+            const row = { ...e, seq: seq++, at: new Date(e.at) };
+            const hash = hashAudit(row, prevHash);
+            const chained = { ...row, createdBy: row.actorId, prevHash, hash };
+            prevHash = hash;
+            return chained;
+          });
+          await tx.insert(auditEvents).values(rows);
+          await tx.delete(auditQueue).where(inArray(auditQueue.id, queued.map((q) => q.id)));
+          done += queued.length;
+        }
+      }),
+    );
+  }
+
   /** Recomputes the whole chain of one company. */
-  verify(companyId: string): Promise<ChainResult> {
+  async verify(companyId: string): Promise<ChainResult> {
+    await this.drain(companyId);
     return CompanyContext.run({ companyId }, () =>
       this.tx.withTx(async (tx) => {
         let from = { seq: 0, hash: GENESIS_HASH };

@@ -1,4 +1,4 @@
-import { index, integer, jsonb, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { base, departmentEnum, enumOf, indexes, ts } from './common.js';
 import { users } from './identity.js';
 
@@ -51,6 +51,24 @@ export const supportTickets = work.table(
     /** Encrypted with PII_KEY. */
     contactEmail: text(),
     contactPhone: text(),
+    /** The requester's score after closing, 1 to 5. */
+    rating: integer(),
+    ratingComment: text(),
+    ratedAt: ts(),
   },
   (t) => [...indexes(t), unique().on(t.companyId, t.ref)],
+);
+
+/** The conversation on a support ticket: what staff sent and what the requester wrote back. */
+export const supportReplies = work.table(
+  'support_replies',
+  { ...base(), ticketId: uuid().notNull().references(() => supportTickets.id), fromStaff: boolean().notNull(), userId: uuid(), partyId: uuid(), body: text().notNull() },
+  (t) => [...indexes(t)],
+);
+
+/** One secret calendar-feed link per user; only the hash is stored. */
+export const calendarFeeds = work.table(
+  'calendar_feeds',
+  { ...base(), userId: uuid().notNull().references(() => users.id), tokenHash: text().notNull().unique() },
+  (t) => [...indexes(t), unique().on(t.userId)],
 );

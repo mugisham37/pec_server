@@ -13,6 +13,6 @@ import { WaitingRoom } from './waiting-room.js';
   imports: [EcommerceModule, EventsModule],
   controllers: [PublicController, SellingController],
   providers: [SellingService, CheckoutService, CatalogService, HoldStore, WaitingRoom],
-  exports: [CheckoutService],
+  exports: [CheckoutService, SellingService],
 })
 export class CheckoutModule {}

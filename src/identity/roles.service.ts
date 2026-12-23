@@ -8,6 +8,7 @@ import { matrixChangeError, type RoleGrants } from '../domain/permissions.js';
 import type { RoleSlug } from '../domain/people.js';
 import { AuditService } from '../shared/audit/audit.service.js';
 import { toPermissionUser, type SessionUser } from '../shared/auth/session-user.js';
+import { CacheBus } from '../shared/cache-bus.js';
 import { Clock } from '../shared/clock.js';
 import { AppError } from '../shared/errors.js';
 import { toPage } from '../shared/pagination.js';
@@ -23,7 +24,15 @@ export class RolesService {
     private readonly tx: TxService,
     private readonly audit: AuditService,
     private readonly clock: Clock,
+    private readonly bus: CacheBus,
   ) {}
+
+  /** Runs the change, then drops cached principals (permissions and limits come from the role). */
+  private async changed<T>(change: Promise<T>) {
+    const result = await change;
+    await this.bus.bust();
+    return result;
+  }
 
   async list() {
     const rows = await this.tx.withTx((tx) => tx.select().from(roles).orderBy(asc(roles.id)));
@@ -40,7 +49,7 @@ export class RolesService {
     const next = input.grants as Partial<Record<RoleSlug, RoleGrants>>;
     const error = matrixChangeError(next, toPermissionUser(me), this.clock.today());
     if (error) throw new AppError('forbidden', error);
-    return this.tx.withTx(async (tx) => {
+    return this.changed(this.tx.withTx(async (tx) => {
       const rows = await tx.select().from(roles).for('update');
       const result: RoleRow[] = [];
       for (const role of rows) {
@@ -54,20 +63,20 @@ export class RolesService {
         await this.audit.record({ action: 'permission-change', entity: 'role', entityId: role.id, before: { grants: role.grants }, after: { grants }, reason: input.summary });
       }
       return result.map(view);
-    });
+    }));
   }
 
   setLimit(me: SessionUser, slug: RoleSlug, limit: number | null, ifMatch?: number) {
     if (slug === 'ceo') throw new AppError('invalid', 'The CEO has no approval limit.');
     if (slug === me.role) throw new AppError('forbidden', "You can't change your own role's approval limit.");
-    return this.tx.withTx(async (tx) => {
+    return this.changed(this.tx.withTx(async (tx) => {
       const [role] = await tx.select().from(roles).where(eq(roles.slug, slug)).for('update');
       if (!role) throw new AppError('not-found', 'Role not found.');
       checkVersion(role.version, ifMatch);
       const row = await this.save(tx, me, role, { approvalLimit: limit === null ? null : BigInt(limit) }, 'Approval limit');
       await this.audit.record({ action: 'permission-change', entity: 'role', entityId: role.id, before: { approvalLimit: role.approvalLimit }, after: { approvalLimit: row.approvalLimit } });
       return view(row);
-    });
+    }));
   }
 
   async versions(slug: RoleSlug, query: PageQueryIn) {

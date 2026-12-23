@@ -29,4 +29,5 @@ export const updatePartyBody = z.object({ ...fields, ...lists }).partial();
 export const roleBody = z.object({ role });
 export const roleParam = role;
 export const mergeBody = z.object({ survivorId: z.uuid(), duplicateId: z.uuid(), reason: z.string().trim().min(3).max(300) });
-export const anonymiseBody = z.object({ reason: z.string().trim().min(3).max(300) });
+export const dataRequestBody = z.object({ kind: z.enum(['export', 'erasure']), reason: z.string().trim().min(3).max(300) });
+export const dataDecisionBody = z.object({ approve: z.boolean(), note: z.string().trim().max(300).optional() });

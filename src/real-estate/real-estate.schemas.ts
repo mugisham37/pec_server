@@ -103,7 +103,18 @@ export const createTenantSchema = z.object({
 
 const months = z.number().int().min(1).max(120);
 const dueDay = z.number().int().min(1).max(28);
+export const leaseTermsSchema = z.object({
+  escalation: z.object({ type: z.enum(['percent', 'step']), value: z.coerce.number().positive().max(100_000_000), noticeDays: z.coerce.number().int().min(0).max(180).default(60) }).optional(),
+  currency: z.enum(['RWF', 'USD']).default('RWF'),
+  rentForeign: z.coerce.number().positive().optional(),
+  guarantor: z.object({ name: text(120), phone: text(20).optional(), idNumber: text(40).optional() }).optional(),
+  extras: z.array(z.object({ name: text(80), monthly: z.coerce.number().int().nonnegative() })).max(10).optional(),
+  breakClause: text(500).optional(),
+  noticeDays: z.coerce.number().int().min(0).max(365).default(30),
+});
+
 export const createLeaseSchema = z.object({
+  terms: leaseTermsSchema.optional(),
   unitId: uuid,
   tenantId: uuid,
   start: IsoDate,

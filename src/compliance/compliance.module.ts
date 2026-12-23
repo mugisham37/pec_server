@@ -4,6 +4,7 @@ import { OrgModule } from '../org/org.module.js';
 import { ContractsController } from './contracts.controller.js';
 import { ContractsService } from './contracts.service.js';
 import { PayrollService } from './payroll.service.js';
+import { TaxExtraService } from './tax-extra.service.js';
 import { TaxesController } from './taxes.controller.js';
 import { TaxesService } from './taxes.service.js';
 
@@ -11,6 +12,6 @@ import { TaxesService } from './taxes.service.js';
 @Module({
   imports: [LedgerModule, OrgModule],
   controllers: [TaxesController, ContractsController],
-  providers: [TaxesService, PayrollService, ContractsService],
+  providers: [TaxesService, TaxExtraService, PayrollService, ContractsService],
 })
 export class ComplianceModule {}

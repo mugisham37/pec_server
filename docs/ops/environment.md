@@ -19,8 +19,10 @@ Source of truth: `src/config/env.ts`. Invalid or missing values stop the process
 | `PII_KEY` | required (secret, 32+) | dev only | Encrypts PII and TOTP secrets at rest. **Losing it loses that data.** |
 | `TICKET_QR_SECRET` | required (secret, 32+) | dev only | Signs ticket QR codes. Changing it voids every printed QR. |
 | `APP_ORIGIN` | required in practice | `http://localhost:3000` | Public origin of pec_web: CORS, CSRF origin checks, links in mail |
-| `CORS_ORIGINS` | optional | `http://localhost:3000` | Comma-separated extra origins; set it in production (do not leave localhost) |
-| `THROTTLE_LIMIT` | optional | `100` | Requests per minute per client IP |
+| `CORS_ORIGINS` | required in practice | console, site and admin localhost hosts | Comma-separated extra origins for CORS and origin checks. In production list the public site and platform console origins (the web app's `SITE_HOST` and `ADMIN_HOST`), e.g. `https://www.example.rw,https://admin.example.rw` |
+| `TURNSTILE_SECRET` | required for public checkout | none (simulator) | Cloudflare Turnstile secret; checked on `POST /api/public/v1/queue/*`, `checkout/hold`, `checkout/orders`. pec_web needs `NEXT_PUBLIC_TURNSTILE_SITE_KEY` |
+| `WEB_CONCURRENCY` | optional | CPU count | API processes started by `pnpm start:cluster` |
+| `THROTTLE_LIMIT` | optional | `100` | Requests per minute per client IP and route: staff and account 1x, platform 2x, public 3x, webhooks 10x |
 | `SWAGGER_ENABLED` | optional | `true` | `/docs`; always off when `NODE_ENV=production` |
 
 First platform owner only (`pnpm db:owner`): `OWNER_EMAIL`, `OWNER_PASSWORD`.

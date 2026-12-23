@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ConsoleLogger, Logger, type ConsoleLoggerOptions } from '@nestjs/common';
 import { uuidv7 } from './ids.js';
+import { countRequest } from './request-stats.js';
 
 const requestIds = new AsyncLocalStorage<string>();
 export const currentRequestId = () => requestIds.getStore();
@@ -16,6 +17,7 @@ export function requestIdMiddleware(req: IncomingMessage, res: ServerResponse, n
     // path only: query strings can carry tokens and personal data
     const path = (req.url ?? '').split('?')[0];
     if (path === '/health' || path === '/ready') return;
+    countRequest(res.statusCode);
     requestIds.run(id, () =>
       new Logger('Http').log(`${req.method} ${path} ${res.statusCode} ${Math.round(performance.now() - started)}ms`),
     );

@@ -91,3 +91,26 @@ export const otpCodes = identity.table(
   },
   (t) => [...indexes(t), index().on(t.companyId, t.identifierBidx, t.createdAt), index().on(t.companyId, t.ip, t.createdAt), index().on(t.codeHash)],
 );
+
+export const dataRequestKind = enumOf('data_request_kind', ['export', 'erasure']);
+export const dataRequestStatus = enumOf('data_request_status', ['requested', 'approved', 'rejected', 'done', 'failed']);
+
+/** A person's export or erasure request (law 058/2021): raised, decided by staff, run by a job. */
+export const dataRequests = identity.table(
+  'data_requests',
+  {
+    ...base(),
+    partyId: partyRef(),
+    kind: dataRequestKind().notNull(),
+    status: dataRequestStatus().notNull().default('requested'),
+    reason: text().notNull(),
+    decidedById: uuid(),
+    decidedAt: ts(),
+    decisionNote: text(),
+    completedAt: ts(),
+    /** The export itself, encrypted with PII_KEY. */
+    resultEnc: text(),
+    error: text(),
+  },
+  (t) => [...indexes(t)],
+);

@@ -107,6 +107,8 @@ export const leases = realEstate.table(
     moveIn: jsonb(),
     notice: jsonb(),
     lastReminderAt: ts(),
+    /** escalation, currency (USD), guarantor, extras, break clause, notice days, document id. */
+    terms: jsonb(),
   },
   // A unit may hold several active leases (current + signed renewal); overlap is checked under a unit row lock.
   (t) => [...indexes(t), unique().on(t.companyId, t.ref)],
@@ -114,7 +116,7 @@ export const leases = realEstate.table(
 
 export const rentInvoices = realEstate.table(
   'rent_invoices',
-  { ...base(), ref: text().notNull(), leaseId: uuid().notNull().references(() => leases.id), period: text().notNull(), amount: money().notNull(), dueDate: date().notNull(), kind: rentInvoiceKind().notNull(), cancelledAt: ts() },
+  { ...base(), ref: text().notNull(), leaseId: uuid().notNull().references(() => leases.id), period: text().notNull(), amount: money().notNull(), dueDate: date().notNull(), kind: rentInvoiceKind().notNull(), cancelledAt: ts(), description: text(), fx: jsonb() },
   // One late fee / rent charge per lease and period.
   (t) => [...indexes(t), unique().on(t.companyId, t.ref), unique().on(t.leaseId, t.period, t.kind), index().on(t.companyId, t.period), index().on(t.companyId, t.dueDate)],
 );

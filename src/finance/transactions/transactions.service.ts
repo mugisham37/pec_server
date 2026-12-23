@@ -65,6 +65,8 @@ export class TransactionsService {
         .where(and(...base, views[f.view], k.after))
         .orderBy(...k.orderBy)
         .limit(f.limit + 1);
+      // Counts and totals with the first page only; later pages reuse them.
+      if (f.cursor) return k.page(rows, f.limit);
       const count = (v: keyof typeof views) => sql<number>`count(*) filter (where ${views[v]})`.mapWith(Number);
       const [counts] = await tx
         .select({ all: count('all'), income: count('income'), expense: count('expense'), needsCategory: count('needs-category'), unmatched: count('unmatched') })

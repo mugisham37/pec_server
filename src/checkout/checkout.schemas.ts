@@ -10,7 +10,11 @@ const line = z.object({ type: z.enum(['variant', 'ticket-type']), id, qty: z.num
 export const cartBody = z.object({
   lines: z.array(line).min(1).max(50),
   code: text(40).optional(),
+  /** Presale / invite-only tickets. */
+  accessCode: text(40).optional(),
   pickup: z.boolean().default(false),
+  /** Delivery zone; its fee replaces the default. */
+  zoneId: id.optional(),
   channel: channel.default('web'),
   /** Staff tills only: prices and limits for a known customer. */
   partyId: id.optional(),
@@ -22,6 +26,7 @@ export const orderBody = cartBody.extend({
   buyer: z.object({ name: text(120).min(1), phone: text(30).min(9), email: z.email().max(254).optional() }),
   method: PaymentMethod.extract(['momo', 'airtel', 'card', 'cash', 'bank']).default('momo'),
   area: text(80).optional(),
+  slot: text(40).optional(),
   address: text(300).optional(),
 });
 export const releaseBody = z.object({ token: id });

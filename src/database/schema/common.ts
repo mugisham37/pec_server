@@ -33,6 +33,7 @@ export const companies = platform.table('companies', {
   slug: text().notNull().unique(),
   status: companyStatus().notNull().default('active'),
   suspendedAt: ts(),
+  plan: text().notNull().default('standard'),
   ...stamps(),
 });
 

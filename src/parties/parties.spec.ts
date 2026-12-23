@@ -20,7 +20,7 @@ class Guard extends AccountGuard {
 }
 const account = (access: Access, request: object) => new Guard(reflector(access), { get: () => 'secret' } as never, clock, {} as never).canActivate(http(request));
 const staff = (access: Access, request: object) =>
-  new AccessGuard(reflector(access), { get: () => 'secret' } as never, clock, { canActivate: async () => true } as never).canActivate(http(request));
+  new AccessGuard(reflector(access), { get: () => 'secret' } as never, clock, { canActivate: async () => true } as never, {} as never).canActivate(http(request));
 
 describe('guard routing', () => {
   const cookie = `${ACCOUNT_COOKIE}=t`;

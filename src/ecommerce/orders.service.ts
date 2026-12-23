@@ -101,6 +101,7 @@ export class OrdersService {
       pickup: boolean;
       area: string;
       address?: string;
+      slot?: string;
     },
   ) {
     const { companyId, userId } = CompanyContext.require();
@@ -123,6 +124,7 @@ export class OrdersService {
         pickup: input.pickup,
         deliveryArea: input.area,
         address: input.address,
+        slot: input.slot,
         payerPhone: input.buyer.phone,
         smsConfirm: true,
         placedAt: this.clock.now(),

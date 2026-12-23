@@ -35,6 +35,6 @@ import { StockService } from './stock.service.js';
     ReportsService,
     PaymentsHandlers,
   ],
-  exports: [OrdersService, ProductsService, PartiesService, StockRepository, OrdersRepository],
+  exports: [OrdersService, ProductsService, PartiesService, StockRepository, OrdersRepository, StockService, PurchasesService, ReturnsService, FinanceGateway],
 })
 export class EcommerceModule {}

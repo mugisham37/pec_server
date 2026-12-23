@@ -27,3 +27,21 @@ If a target is missed, find the slow route by the `name` tag, run `EXPLAIN (ANAL
 - Writes (invoice create + issue): ~120 ms serial; ~40 writes/s per company under concurrency, because each write takes the company's numbering and audit hash-chain locks in order.
 - mixed.js at 150 req/s on one process: saturates (~100 req/s, p95 in seconds). The §1 target (1,000 req/s on 2 instances) is NOT met on this hardware.
 Next steps if needed: run one API process per core (container replicas or cluster), skip tab counts/totals on cursor pages, cache the session principal for a few seconds, move audit chaining to the worker if write throughput per company matters.
+
+## Measured (2026-12-23, after the platform/perf pass)
+Setup: 8-CPU laptop shared with other work (load average 4-12), Postgres in Docker, k6 in Docker on the same machine, throwaway database `pec_load`, `NODE_ENV=development`, `THROTTLE_LIMIT=10000000`, API plus worker. Data created by `load/prepare.mjs`.
+Changes measured: audit chaining moved to the worker, totals/counts only on first page, 2 s principal cache, `pnpm start:cluster`.
+
+| Run | req/s | dropped | read p95 | write p95 | failed |
+|---|---|---|---|---|---|
+| payment-race (26 checks, all pass) | - | - | - | 691 ms | 0 |
+| mixed 150/s 45 s, 1 process | ~130 | 480 | 7.01 s | 8.65 s | 0 |
+| mixed 150/s, `WEB_CONCURRENCY=6` | ~154 | 0 | 25.6 ms | 314 ms | 0 |
+| mixed 400/s, cluster 6 | ~198 (saturated) | - | p95 12.5 s overall | | 2.7% |
+| mixed 1000/s, cluster 6 | ~151 | - | p95 13 s overall | | 9.7% |
+
+- The §1 target (1,000 req/s) is NOT met on this hardware. Overload failures are pg pool `timeout exceeded when trying to connect` (10 connections per process, Postgres `max_connections` 100).
+- After the runs: company and platform audit chains verify, `records.audit_queue` empty, ledger balanced.
+
+Preparing data (fresh database with only the platform owner, API and worker running, logs to files):
+`OWNER_EMAIL=... OWNER_PASSWORD=... LOAD_PASSWORD=... node load/prepare.mjs api.log worker.log` prints the env JSON for k6.

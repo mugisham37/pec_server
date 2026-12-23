@@ -15,6 +15,7 @@ import { decodeCursor, toPage } from '../shared/pagination.js';
 import { renderTemplate } from '../shared/template.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { DEFAULT_TEMPLATES, SENSITIVE } from './comms.rules.js';
+import { CommsService } from './comms.service.js';
 import type * as s from './comms.schemas.js';
 
 /** Which module's readers may see a message, by the start of its event key. The rest needs settings. */
@@ -23,6 +24,8 @@ const PREFIXES: [Module, string[]][] = [
   ['events', ['ticket.', 'event.']],
   ['ecommerce', ['order.']],
   ['transactions', ['payout.', 'statement.']],
+  ['taxes', ['payslip.']],
+  ['parties', ['support.']],
   ['settings', ['generic', 'account.', 'otp.']],
 ];
 
@@ -44,12 +47,15 @@ export class CommsAdminService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly config: ConfigService<Env, true>,
+    private readonly comms: CommsService,
   ) {}
 
   templates() {
     return this.tx.withTx(async (tx) => ({
       items: await tx.select().from(messageTemplates).orderBy(asc(messageTemplates.eventKey), asc(messageTemplates.channel), asc(messageTemplates.language)),
       eventKeys: Object.keys(DEFAULT_TEMPLATES),
+      /** Built-in wording; its {{…}} names are the variables each message offers. */
+      defaults: DEFAULT_TEMPLATES,
     }));
   }
 
@@ -82,6 +88,15 @@ export class CommsAdminService {
 
   preview({ subject, body, data }: z.output<typeof s.previewSchema>) {
     return { subject: renderTemplate(subject, data), body: renderTemplate(body, data) };
+  }
+
+  /** Sends the saved wording for this event, channel and language to an address the tester types. */
+  async test({ eventKey, channel, language, to, data }: z.output<typeof s.testSchema>) {
+    if (channel === 'email' ? !to.includes('@') : !/^\+?[0-9 ]{9,16}$/.test(to)) throw new AppError('invalid', channel === 'email' ? 'Enter an email address.' : 'Enter a phone number.');
+    const ids = await this.comms.send(eventKey, { [channel === 'email' ? 'email' : 'phone']: to, language }, data, undefined, { channels: [channel] });
+    if (!ids.length) throw new AppError('conflict', 'This message is switched off.');
+    await this.audit.record({ action: 'create', entity: 'message', entityId: ids[0]!, entityRef: eventKey, module: 'admin', summary: `Sent a test ${channel} message` });
+    return { sent: true };
   }
 
   messages(user: SessionUser, q: z.output<typeof s.messagesQuery>) {

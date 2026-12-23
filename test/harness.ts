@@ -11,7 +11,7 @@ export const PASSWORD = 'e2e-Password-2026';
 
 export async function boot() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: 'loopback' }), { logger: ['error'] });
+  const app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: 'loopback' }), { logger: ['error'], rawBody: true });
   configureApp(app);
   await app.init();
   await app.listen(0, '127.0.0.1');

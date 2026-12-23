@@ -145,7 +145,9 @@ export function rateFor(book: Master, property: PropertyRow, period: string) {
   return at((r) => r.landlordId === property.landlordId && !r.propertyId)?.rateBps ?? book.landlords.find((l) => l.id === property.landlordId)?.commissionBps ?? 0;
 }
 
-const depositInvoices = (book: Book) => new Set(book.invoices.filter((i) => i.kind === 'deposit').map((i) => i.id));
+/** Re-billed to tenants by PEC: not part of the landlord's rent. */
+export const RECHARGES: readonly string[] = ['service-charge', 'utility'];
+const depositInvoices = (book: Book) => new Set(book.invoices.filter((i) => i.kind === 'deposit' || RECHARGES.includes(i.kind)).map((i) => i.id));
 const leaseProperty = (book: Book) => {
   const units = new Map(book.units.map((u) => [u.id, u.propertyId]));
   return new Map(book.leases.map((l) => [l.id, units.get(l.unitId)!]));

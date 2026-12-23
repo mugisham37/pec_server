@@ -106,6 +106,10 @@ export class InvoicesService implements OnModuleInit {
         .where(and(where, k.after))
         .orderBy(...k.orderBy)
         .limit(q.limit + 1);
+      const page = k.page(rows, q.limit);
+      const view = { ...page, items: await this.view(tx, page.items) };
+      // Counts and header KPIs with the first page only; later pages reuse them.
+      if (q.cursor) return view;
       const n = sql<number>`count(*)`.mapWith(Number);
       const late = sql<number>`count(*) filter (where ${overdue})`.mapWith(Number);
       const statuses = await tx.select({ status: invoices.status, n, late }).from(invoices).where(base).groupBy(invoices.status);
@@ -117,10 +121,8 @@ export class InvoicesService implements OnModuleInit {
       const sum = (list: typeof open) => list.reduce((s, i) => s + i.totals.total, 0n);
       const lateOnes = open.filter((i) => i.state === 'overdue');
       const [{ drafts }] = await tx.select({ drafts: n.as('drafts') }).from(invoices).where(and(scope ? eq(invoices.departmentId, scope) : undefined, eq(invoices.status, 'draft')));
-      const page = k.page(rows, q.limit);
       return {
-        ...page,
-        items: await this.view(tx, page.items),
+        ...view,
         total: counts[q.tab],
         counts,
         summary: { open: { amount: sum(open), count: open.length }, overdue: { amount: sum(lateOnes), count: lateOnes.length }, drafts },

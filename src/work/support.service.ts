@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { CommsService } from '../comms/comms.service.js';
 import type { Env } from '../config/env.js';
 import type { Database, Tx } from '../database/database.module.js';
 import { companies } from '../database/schema/common.js';
-import { supportTickets, workItems } from '../database/schema/work.js';
+import { users } from '../database/schema/identity.js';
+import { supportReplies, supportTickets, workItems } from '../database/schema/work.js';
 import { TxService } from '../database/tx.service.js';
 import { AuditService } from '../shared/audit/audit.service.js';
 import { decrypt, encrypt } from '../shared/auth/secrets.js';
@@ -19,7 +20,7 @@ import { decodeCursor, toPage } from '../shared/pagination.js';
 import { CompanyContext } from '../shared/tenancy.js';
 import { slaDue, type WorkPriority } from './work.rules.js';
 import type * as s from './work.schemas.js';
-import { visible } from './work.service.js';
+import { visible, WorkService } from './work.service.js';
 
 type NewTicket = {
   subject: string;
@@ -45,6 +46,9 @@ const columns = {
   status: workItems.status,
   priority: workItems.priority,
   slaDueAt: workItems.slaDueAt,
+  assigneeUserId: workItems.assigneeUserId,
+  rating: supportTickets.rating,
+  ratingComment: supportTickets.ratingComment,
 };
 
 @Injectable()
@@ -56,6 +60,7 @@ export class SupportService {
     private readonly clock: Clock,
     private readonly config: ConfigService<Env, true>,
     @InjectDrizzle() private readonly db: Database,
+    private readonly work: WorkService,
   ) {}
 
   private async open(tx: Tx, input: NewTicket, createdBy?: string) {
@@ -125,7 +130,7 @@ export class SupportService {
 
   private own(tx: Tx, partyId: string, id?: string) {
     return tx
-      .select({ id: columns.id, ref: columns.ref, subject: columns.subject, body: columns.body, status: columns.status, createdAt: columns.createdAt })
+      .select({ id: columns.id, ref: columns.ref, subject: columns.subject, body: columns.body, status: columns.status, createdAt: columns.createdAt, rating: columns.rating })
       .from(supportTickets)
       .innerJoin(workItems, eq(workItems.id, supportTickets.workItemId))
       .where(and(eq(supportTickets.partyId, partyId), id ? eq(supportTickets.id, id) : undefined))
@@ -141,7 +146,89 @@ export class SupportService {
     return this.tx.withTx(async (tx) => {
       const [row] = await this.own(tx, partyId, id);
       if (!row) throw new AppError('not-found', 'Request not found.');
-      return row;
+      const rated = row.rating !== null;
+      return { ...row, replies: await this.replies(tx, id), actions: [...(row.status === 'cancelled' ? [] : ['reply']), ...(row.status === 'done' && !rated ? ['rate'] : [])] };
+    });
+  }
+
+  private replies(tx: Tx, ticketId: string) {
+    return tx.select({ id: supportReplies.id, fromStaff: supportReplies.fromStaff, body: supportReplies.body, createdAt: supportReplies.createdAt }).from(supportReplies).where(eq(supportReplies.ticketId, ticketId)).orderBy(asc(supportReplies.id));
+  }
+
+  /** The requester writes back; a finished ticket opens again. */
+  replyForParty(partyId: string, id: string, body: string) {
+    const { companyId } = CompanyContext.require();
+    return this.tx.withTx(async (tx) => {
+      const [row] = await this.own(tx, partyId, id);
+      if (!row) throw new AppError('not-found', 'Request not found.');
+      if (row.status === 'cancelled') throw new AppError('conflict', 'This request is closed.');
+      await tx.insert(supportReplies).values({ companyId, ticketId: id, fromStaff: false, partyId, body });
+      if (row.status === 'done') {
+        const [t] = await tx.select({ workItemId: supportTickets.workItemId }).from(supportTickets).where(eq(supportTickets.id, id));
+        await tx.update(workItems).set({ status: 'open', completedAt: null }).where(eq(workItems.id, t!.workItemId));
+      }
+      await this.audit.record({ action: 'update', entity: 'support-ticket', entityId: id, entityRef: row.ref, summary: `Requester replied on ${row.ref}`, module: 'admin' });
+      return { id };
+    });
+  }
+
+  rateForParty(partyId: string, id: string, { rating, comment }: z.output<typeof s.ratingSchema>) {
+    return this.tx.withTx(async (tx) => {
+      const [row] = await this.own(tx, partyId, id);
+      if (!row) throw new AppError('not-found', 'Request not found.');
+      if (row.status !== 'done' || row.rating !== null) throw new AppError('conflict', 'You can rate a request once, after it is closed.');
+      await tx.update(supportTickets).set({ rating, ratingComment: comment, ratedAt: this.clock.now() }).where(and(eq(supportTickets.id, id), eq(supportTickets.partyId, partyId)));
+      await this.audit.record({ action: 'update', entity: 'support-ticket', entityId: id, entityRef: row.ref, summary: `Rated ${row.ref} ${rating}/5`, module: 'admin' });
+      return { id, rating };
+    });
+  }
+
+  /* Staff desk. */
+
+  /** The ticket, if the user's teams may see it. */
+  private async staffTicket(tx: Tx, user: SessionUser, id: string) {
+    const key = this.config.get('PII_KEY', { infer: true });
+    const [row] = await tx
+      .select({ ...columns, contactEmail: supportTickets.contactEmail, contactPhone: supportTickets.contactPhone, assigneeName: users.name })
+      .from(supportTickets)
+      .innerJoin(workItems, eq(workItems.id, supportTickets.workItemId))
+      .leftJoin(users, eq(users.id, workItems.assigneeUserId))
+      .where(and(visible(user), eq(supportTickets.id, id)));
+    if (!row) throw new AppError('not-found', 'Request not found.');
+    return { ...row, contactEmail: row.contactEmail && decrypt(key, row.contactEmail), contactPhone: row.contactPhone && decrypt(key, row.contactPhone) };
+  }
+
+  get(user: SessionUser, id: string) {
+    return this.tx.withTx(async (tx) => ({ ...(await this.staffTicket(tx, user, id)), replies: await this.replies(tx, id) }));
+  }
+
+  /** Assigning and closing go through the work item, which owns both. */
+  async assign(user: SessionUser, id: string, assigneeUserId: string | null) {
+    const t = await this.tx.withTx((tx) => this.staffTicket(tx, user, id));
+    await this.work.update(user, t.workItemId, { assigneeUserId }, undefined);
+    return this.get(user, id);
+  }
+
+  async setStatus(user: SessionUser, id: string, status: z.output<typeof s.statusSchema>['status']) {
+    const t = await this.tx.withTx((tx) => this.staffTicket(tx, user, id));
+    await this.work.move(user, t.workItemId, status, undefined);
+    return this.get(user, id);
+  }
+
+  reply(user: SessionUser, id: string, body: string) {
+    const { companyId } = CompanyContext.require();
+    return this.tx.withTx(async (tx) => {
+      const t = await this.staffTicket(tx, user, id);
+      // Saving a comment on the work item checks the user may act on it.
+      await this.work.comment(user, t.workItemId, body);
+      await tx.insert(supportReplies).values({ companyId, createdBy: user.userId, ticketId: id, fromStaff: true, userId: user.userId, body });
+      await this.comms.send(
+        'support.reply',
+        t.partyId ? { partyId: t.partyId } : { email: t.contactEmail, phone: t.contactPhone, name: t.contactName ?? undefined },
+        { ref: t.ref, subject: t.subject, body },
+        { type: 'support-ticket', id },
+      );
+      return { ...(await this.staffTicket(tx, user, id)), replies: await this.replies(tx, id) };
     });
   }
 

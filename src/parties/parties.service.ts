@@ -6,7 +6,7 @@ import type { Env } from '../config/env.js';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import {
-  consents, customers, landlords, leases, orders, otpCodes, parties, partyAccounts, partyAddresses, partyContacts, partyRoles, partySessions, suppliers, tenants, tickets, ticketSales,
+  consents, customers, dataRequests, landlords, leases, orders, otpCodes, parties, partyAccounts, partyAddresses, partyContacts, partyRoles, partySessions, suppliers, tenants, tickets, ticketSales,
 } from '../database/schema/index.js';
 import { keyset, like } from '../real-estate/keyset.js';
 import { AuditService } from '../shared/audit/audit.service.js';
@@ -103,8 +103,6 @@ export class PartyRecordsService {
       addresses: await tx.select().from(partyAddresses).where(eq(partyAddresses.partyId, id)),
       consents: await tx.select({ channel: consents.channel, purpose: consents.purpose, granted: consents.granted, at: consents.at, source: consents.source }).from(consents).where(eq(consents.partyId, id)),
       account: account ?? null,
-      /** Placeholder until the activity timeline is built. */
-      timeline: [] as never[],
     };
   }
 
@@ -205,10 +203,11 @@ export class PartyRecordsService {
   /** Every other table with a `party_id` column, including ones added by other modules. */
   private async linked(tx: Tx, writableOnly: boolean) {
     const { rows } = (await tx.execute(sql`
-      select c.table_schema as s, c.table_name as t from information_schema.columns c
-      join information_schema.tables i using (table_schema, table_name)
-      where c.column_name = 'party_id' and i.table_type = 'BASE TABLE'
-        and (not ${writableOnly} or has_table_privilege(format('%I.%I', c.table_schema, c.table_name), 'UPDATE'))`)) as unknown as { rows: { s: string; t: string }[] };
+      select n.nspname as s, c.relname as t from pg_attribute a
+      join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+      where a.attname = 'party_id' and not a.attisdropped and c.relkind in ('r', 'p') and has_schema_privilege(n.oid, 'USAGE')
+        -- by oid: the name form raises on schemas this role may not use
+        and (not ${writableOnly} or has_table_privilege(c.oid, 'UPDATE'))`)) as unknown as { rows: { s: string; t: string }[] };
     return rows.filter((r) => !OWN.includes(r.t)).map((r) => ({ name: `${r.s}.${r.t}`, table: sql`${sql.identifier(r.s)}.${sql.identifier(r.t)}` }));
   }
 
@@ -317,6 +316,7 @@ export class PartyRecordsService {
       await tx.delete(partyContacts).where(eq(partyContacts.partyId, id));
       await tx.delete(partyAddresses).where(eq(partyAddresses.partyId, id));
       await tx.update(consents).set({ granted: false, at: this.clock.now(), source: 'anonymise' }).where(eq(consents.partyId, id));
+      await tx.update(dataRequests).set({ resultEnc: null }).where(eq(dataRequests.partyId, id));
       await this.endSessions(tx, id);
       await tx.update(partyAccounts).set({ status: 'disabled' }).where(eq(partyAccounts.partyId, id));
       await tx.delete(otpCodes).where(eq(otpCodes.partyId, id));

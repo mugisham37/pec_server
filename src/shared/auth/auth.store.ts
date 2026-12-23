@@ -5,6 +5,7 @@ import { and, count, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import type { Database } from '../../database/database.module.js';
 import { backupCodes, platformSessions, platformUsers, sessions, totpSecrets, users } from '../../database/schema/index.js';
+import { CacheBus } from '../cache-bus.js';
 import { REDIS } from '../redis.module.js';
 import { platformId, platformKey } from './session-auth.js';
 import { uuidv7 } from '../ids.js';
@@ -27,6 +28,7 @@ export class AuthStore implements SessionStore, MfaStore {
     @InjectDrizzle() private readonly db: Database,
     @Inject(REDIS) private readonly redis: Redis,
     storage: AuthenticationStorage,
+    private readonly bus: CacheBus,
   ) {
     storage.registerSource({ sessions: this, mfa: this });
   }
@@ -60,6 +62,7 @@ export class AuthStore implements SessionStore, MfaStore {
   }
 
   async deleteSession(id: string) {
+    await this.bus.bust();
     const a = await this.db.delete(sessions).where(eq(sessions.tokenHash, id)).returning({ id: sessions.id });
     if (a.length) return true;
     const b = await this.db.delete(platformSessions).where(eq(platformSessions.tokenHash, id)).returning({ id: platformSessions.tokenHash });
@@ -73,6 +76,7 @@ export class AuthStore implements SessionStore, MfaStore {
   }
 
   async deleteUserSessions(userId: string) {
+    await this.bus.bust();
     const pid = platformId(userId);
     if (pid) await this.db.delete(platformSessions).where(eq(platformSessions.platformUserId, pid));
     else await this.db.delete(sessions).where(eq(sessions.userId, userId));

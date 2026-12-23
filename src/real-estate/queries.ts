@@ -76,7 +76,7 @@ export async function collections(tx: Tx, periods: readonly string[], asOf?: str
       join real_estate.rent_invoices i on i.id = p.rent_invoice_id
       join real_estate.leases l on l.id = p.lease_id
       join real_estate.units u on u.id = l.unit_id and u.deleted_at is null
-      where p.reversed_at is null and not (i.kind = 'deposit' and i.cancelled_at is null) and ${month} in (${list(periods)})
+      where p.reversed_at is null and not (i.kind in ('deposit', 'service-charge', 'utility') and i.cancelled_at is null) and ${month} in (${list(periods)})
         ${asOf ? sql`and ${paidDay('p.paid_at')} <= ${asOf}::date` : sql``}
       group by 1, 2`,
   );

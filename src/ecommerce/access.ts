@@ -8,6 +8,9 @@ export const DEPT = 'ecommerce' as const;
 /** Record-level check: shop records belong to the e-commerce department. */
 export const allow = (user: SessionUser, action: Action = 'edit') => assertCan(user, 'ecommerce', action, { department: DEPT });
 
+/** Supervisor sign-off at shop level: the store manager, or anyone the matrix lets approve. */
+export const supervise = (user: SessionUser) => allow(user, user.role === 'department-manager' ? 'edit' : 'approve');
+
 /** Cost, margin and profit are for managers and finance, not shop staff. */
 export const seesCost = (user: SessionUser) => user.role !== 'department-staff' && user.role !== 'door-staff';
 

@@ -8,6 +8,7 @@ import type { Database } from '../database/database.module.js';
 import { companies, platformSessions, sessions } from '../database/schema/index.js';
 import { KpiService } from '../analytics/kpi.service.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
+import { RentalsService } from '../real-estate/rentals/rentals.service.js';
 import { LateFeesService } from '../real-estate/late-fees.service.js';
 import { ApprovalsService } from '../shared/approvals/approvals.service.js';
 import { Clock } from '../shared/clock.js';
@@ -33,6 +34,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly clock: Clock,
     private readonly jobs: CompanyJobs,
     private readonly lateFees: LateFeesService,
+    private readonly rentals: RentalsService,
     private readonly checkout: CheckoutService,
     private readonly kpis: KpiService,
     private readonly approvals: ApprovalsService,
@@ -53,6 +55,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     const run: Record<Exclude<JobName, 'cleanup'>, (companyId: string) => Promise<unknown>> = {
       'checkout-expiry': () => this.checkout.expire(),
       'late-fees': () => this.lateFees.run(),
+      rentals: () => this.rentals.daily(),
       'kpi-snapshots': () => this.kpis.snapshot(),
       'approval-escalation': () => this.approvals.escalateOverdue(),
       'approval-reminders': () => this.approvals.remindDue(),

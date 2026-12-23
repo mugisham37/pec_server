@@ -13,6 +13,8 @@
     "start:dev": "nest start --watch --env-file .env",
     "start:debug": "nest start --debug --watch --env-file .env",
     "start:prod": "node dist/main.js",
+    "start:cluster": "node dist/cluster.js",
+    "openapi:emit": "nest build && node --env-file-if-exists=.env dist/openapi.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

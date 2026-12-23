@@ -1,3 +1,4 @@
+import { OutboxService } from '../shared/outbox/outbox.service.js';
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
@@ -40,6 +41,7 @@ export class EventsService {
     private readonly search: SearchService,
     private readonly notify: NotifyService,
     private readonly storage: StorageService,
+    private readonly outbox: OutboxService,
   ) {}
 
   private log(action: 'create' | 'update' | 'delete', ev: { id: string; name: string }, summaryText: string, extra: { diff?: Record<string, [unknown, unknown]>; reason?: string } = {}) {
@@ -344,6 +346,8 @@ export class EventsService {
       const money = eventMoney(ev, snapshot, this.clock.today());
       if (needsCloseReason(money) && (reason?.length ?? 0) < 10) throw new AppError('invalid', 'Explain the loss or the overspend (at least 10 characters).');
       const next = await this.patch(tx, ev, { status: 'closed', closedAt: this.clock.now(), closedBy: user.userId, closeReason: reason || null }, ifMatch);
+      // Partner settlement statements are drawn up by events/ops.
+      await this.outbox.enqueue(tx, { type: 'events.closed', payload: { eventId: ev.id } });
       await this.log('update', next, `Closed ${next.name}; net ${money.net} RWF`, { reason, diff: { status: [ev.status, 'closed'] } });
       return { event: eventView(next), net: money.net };
     });

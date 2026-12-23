@@ -17,6 +17,7 @@ import { adapterProviders, adapterTokens } from './adapters/adapters.js';
 import { ApprovalsController } from './approvals/approvals.controller.js';
 import { ApprovalsService } from './approvals/approvals.service.js';
 import { ApprovalHandlerRegistry } from './approvals/handlers.js';
+import { AuditDrainer } from './audit/audit.drainer.js';
 import { AuditService } from './audit/audit.service.js';
 import { CommentsController } from './audit/comments.controller.js';
 import { CommentsService } from './audit/comments.service.js';
@@ -58,6 +59,8 @@ export class SharedServicesModule {
       module: SharedServicesModule,
       global: true,
       imports: [
+        // First, so its interceptor is the outermost global one (the worker only needs the store, for cleanup).
+        IdempotencyModule.forRoot(idempotencyOptions),
         ResilienceModule.forRoot(),
         // shortcut: mail is only logged; configure SmtpTransport/SesTransport before production.
         // SMS and WhatsApp providers are chosen in comms/comms.providers.ts.
@@ -70,10 +73,8 @@ export class SharedServicesModule {
               }),
               BullModule.registerQueue({ name: EVENTS_QUEUE }),
               OutboxModule.forRoot({ transports: { bullmq: BullMqTransport }, route: () => 'bullmq', imports: [BullModule.registerQueue({ name: EVENTS_QUEUE })] }),
-              // no HTTP here: registers the store the cleanup job uses
-              IdempotencyModule.forRoot(idempotencyOptions),
             ]
-          : [OutboxModule.forRoot({ relay: { enabled: false } }), IdempotencyModule.forRoot(idempotencyOptions)]),
+          : [OutboxModule.forRoot({ relay: { enabled: false } })]),
       ],
       controllers: worker ? [] : [ApprovalsController, CommentsController, SearchController, EventStreamController],
       providers: [
@@ -98,7 +99,7 @@ export class SharedServicesModule {
           // schema is created by our drizzle migration, never at app start
           useFactory: (db: Database, storage: OutboxStorage) => new PostgresOutboxStore({ executor: fromDrizzle(db), migrate: false }, storage),
         },
-        ...(worker ? [DomainEventsProcessor] : []),
+        ...(worker ? [DomainEventsProcessor, AuditDrainer] : []),
       ],
       exports: [...shared, ...adapterTokens],
     };

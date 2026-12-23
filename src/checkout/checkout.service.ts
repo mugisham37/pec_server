@@ -1,3 +1,4 @@
+import { deliveryZones } from '../database/schema/shop.js';
 import { Injectable, Optional, type OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { and, eq, gt, inArray, lte, sql } from 'drizzle-orm';
@@ -14,6 +15,8 @@ import { OrdersService } from '../ecommerce/orders.service.js';
 import { StockRepository } from '../ecommerce/stock.repository.js';
 import { BoxOfficeService } from '../events/box-office.service.js';
 import { EventsRepository, type EventRow } from '../events/events.repository.js';
+import { splitVat } from '../events/events.rules.js';
+import { assertBuyerCap, policyOf, priceNow, unlocked } from '../events/ops/policy.js';
 import { seatsOf } from '../locations/locations.service.js';
 import { PaymentPurposeRegistry, type Intent, type PaymentPurposeHandler } from '../payments/purpose.js';
 import { PaymentsService } from '../payments/payments.service.js';
@@ -35,11 +38,11 @@ export type Paid = { subjectId: string; amount: bigint; method: PaymentMethod; r
 const HOLD_MS = 10 * 60_000;
 /** Time to approve the payment prompt once the order exists. */
 const PAY_MS = 15 * 60_000;
-// shortcut: one flat delivery fee (same as staff orders); move to delivery zones when they exist.
-const DELIVERY_FEE = 2_000n;
+/** Until a company sets up delivery zones. */
+const DEFAULT_DELIVERY_FEE = 2_000n;
 
 type Line = PriceLine & { seatIds?: string[]; name: string };
-type Loaded = { kind: 'shop' | 'ticket'; lines: Line[]; event?: EventRow };
+type Loaded = { kind: 'shop' | 'ticket'; lines: Line[]; event?: EventRow; fee?: bigint };
 
 const who = () => {
   const { companyId, userId } = CompanyContext.require();
@@ -140,7 +143,7 @@ export class CheckoutService implements OnApplicationBootstrap {
         kind: 'shop',
         lines: cart.lines.map((l) => {
           const row = rows.find((r) => r.variant.id === l.id);
-          if (!row || row.product.status !== 'active') throw new AppError('not-found', 'A product in your cart is no longer sold.');
+          if (!row || row.product.status !== 'active' || !row.product.channels.includes(cart.channel === 'pos' || cart.channel === 'whatsapp' ? cart.channel : 'web')) throw new AppError('not-found', 'A product in your cart is no longer sold.');
           return { type: 'variant', id: l.id, qty: l.qty, unitPrice: row.variant.price ?? row.product.price, productId: row.product.id, category: row.product.category, name: row.product.name };
         }),
       };
@@ -150,15 +153,20 @@ export class CheckoutService implements OnApplicationBootstrap {
     const ev = await this.eventsRepo.event(tx, { id: found[0].eventId }, lock);
     if (ev.status !== 'on-sale' || ev.endsAt <= this.clock.now()) throw new AppError('conflict', `${ev.name} isn't on sale.`);
     const today = this.clock.today();
+    const open = await unlocked(tx, ev.id, cart.accessCode, today);
+    const { bookingFee } = await policyOf(tx, ev.id);
+    const prices = new Map<string, bigint>();
+    for (const l of cart.lines) prices.set(l.id, await priceNow(tx, found.find((x) => x.id === l.id)!, l.qty, today));
     return {
       kind: 'ticket',
+      fee: bookingFee,
       event: ev,
       lines: cart.lines.map((l) => {
         const t = found.find((x) => x.id === l.id)!;
-        if (t.paused || today < t.salesStart || today > t.salesEnd || (t.inviteOnly && !this.staff(cart.channel))) throw new AppError('conflict', `${t.name} is not on sale.`);
+        if (t.paused || today < t.salesStart || today > t.salesEnd || (t.inviteOnly && !this.staff(cart.channel) && !open.has(t.id))) throw new AppError('conflict', `${t.name} is not on sale.`);
         if (t.maxPerOrder && l.qty > t.maxPerOrder) throw new AppError('invalid', `Max ${t.maxPerOrder} ${t.name} per order.`);
         if (l.seatIds && new Set(l.seatIds).size !== l.qty) throw new AppError('invalid', 'Choose one seat per ticket.');
-        return { type: 'ticket-type', id: l.id, qty: l.qty, unitPrice: t.price, eventId: ev.id, seatIds: l.seatIds, name: t.name };
+        return { type: 'ticket-type', id: l.id, qty: l.qty, unitPrice: prices.get(l.id)!, eventId: ev.id, seatIds: l.seatIds, name: t.name };
       }),
     };
   }
@@ -169,10 +177,14 @@ export class CheckoutService implements OnApplicationBootstrap {
     const partyId = this.staff(cart.channel) ? cart.partyId : undefined;
     const lists = await this.selling.lists(tx);
     const lines = loaded.lines.map((l) => ({ ...l, unitPrice: unitPrice(l.unitPrice, l, lists, now, partyId) }));
-    const deliveryFee = loaded.kind === 'shop' && !cart.pickup && cart.channel !== 'pos' ? DELIVERY_FEE : 0n;
+    const delivered = loaded.kind === 'shop' && !cart.pickup && cart.channel !== 'pos';
+    const deliveryFee = delivered ? ((await this.zone(tx, cart.zoneId))?.fee ?? DEFAULT_DELIVERY_FEE) : 0n;
     const buyerKey = this.buyerKey(partyId, phone);
     const price = priceCart(lines, await this.selling.promotions(tx, buyerKey), { now, deliveryFee, code: cart.code });
-    return { ...price, lines, buyerKey, partyId };
+    // The booking fee is not discountable; it is part of the ticket money and carries VAT.
+    const fees = (loaded.fee ?? 0n) * BigInt(lines.reduce((n, l) => n + l.qty, 0));
+    const total = price.total + fees;
+    return { ...price, ...splitVat(total), total, fees, lines, buyerKey, partyId };
   }
 
   price(cart: Cart) {
@@ -180,6 +192,13 @@ export class CheckoutService implements OnApplicationBootstrap {
       const { buyerKey: _, partyId: __, ...price } = await this.quote(tx, cart, await this.load(tx, cart, false), cart.phone);
       return price;
     });
+  }
+
+  private async zone(tx: Tx, id: string | undefined) {
+    if (!id) return undefined;
+    const [z] = await tx.select().from(deliveryZones).where(and(eq(deliveryZones.id, id), eq(deliveryZones.active, true)));
+    if (!z) throw new AppError('invalid', 'Choose a delivery zone.');
+    return z;
   }
 
   private redisKey(kind: 'stock' | 'ticket' | 'seat', refId: string) {
@@ -319,6 +338,7 @@ export class CheckoutService implements OnApplicationBootstrap {
       if (quote.total <= 0n) throw new AppError('invalid', 'The order total must be more than 0.');
       const codes = quote.promotions.flatMap((p) => (p.code ? [p.code] : [])).join(' ');
 
+      if (loaded.kind === 'ticket') await assertBuyerCap(tx, loaded.event!.id, phone, loaded.lines.reduce((n, l) => n + l.qty, 0));
       let order: { id: string; ref: string };
       if (loaded.kind === 'shop') {
         const channels = { web: 'web', whatsapp: 'whatsapp', pos: 'walk-in', 'box-office': 'walk-in', agent: 'phone' } as const;
@@ -331,12 +351,13 @@ export class CheckoutService implements OnApplicationBootstrap {
           channel: channels[input.channel],
           method: input.method,
           pickup: input.pickup || input.channel === 'pos',
-          area: input.pickup || input.channel === 'pos' ? 'Pickup – Main store' : (input.area ?? ''),
+          area: input.pickup || input.channel === 'pos' ? 'Pickup – Main store' : ((await this.zone(tx, input.zoneId))?.name ?? input.area ?? ''),
           address: input.address,
+          slot: input.slot,
         });
         await tx.update(holds).set({ expiresAt, orderRef: order.ref }).where(and(eq(holds.token, input.token), eq(holds.status, 'active')));
       } else {
-        const totals = spread(quote.lines.map((l) => l.unitPrice * BigInt(l.qty)), quote.discount);
+        const totals = spread(quote.lines.map((l) => l.unitPrice * BigInt(l.qty)), quote.discount).map((t, i) => t + (loaded.fee ?? 0n) * BigInt(quote.lines[i].qty));
         const seats = live.filter((h) => h.kind === 'seat');
         const names = seats.length ? (await this.venueSeats(tx, loaded.event!)).filter((x) => seats.some((h) => h.refId === x.id)).map((x) => `${x.row}-${x.label}`) : [];
         const sale = await this.boxOffice.reserveOnline(

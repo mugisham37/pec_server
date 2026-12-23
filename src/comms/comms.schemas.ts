@@ -16,3 +16,10 @@ export const messagesQuery = pageQuerySchema.extend({ partyId: z.uuid().optional
 export const preferenceSchema = z
   .object({ partyId: z.uuid().optional(), userId: z.uuid().optional(), channel: z.enum(CHANNELS), optOut: z.boolean() })
   .refine((v) => !!v.partyId !== !!v.userId, 'Give a partyId or a userId.');
+export const testSchema = z.object({
+  eventKey: z.string().regex(/^[a-z][a-z0-9.-]{1,60}$/),
+  channel: z.enum(['sms', 'email', 'whatsapp']),
+  language: z.enum(LANGUAGES).default('en'),
+  to: z.string().trim().min(5).max(254),
+  data: z.record(z.string(), z.string().max(200)).default({}),
+});

@@ -373,6 +373,7 @@ export class MeService {
   }
 
   async activity(me: SessionUser, query: PageQueryIn) {
+    if (me.companyId) await this.audit.drain();
     const before = after(query.cursor);
     const rows = await this.tx.withTx((tx) =>
       tx

@@ -118,6 +118,9 @@ export const tickets = eventsSchema.table(
     ticketTypeId: uuid().notNull().references(() => ticketTypes.id),
     eventId: eventRef(),
     holder: text().notNull(),
+    /** Set once a ticket is transferred; otherwise the buyer of the sale owns it. */
+    partyId: uuid('party_id'),
+    phone: text(),
     status: ticketState().notNull().default('valid'),
   },
   (t) => [...indexes(t), unique().on(t.companyId, t.code)],
