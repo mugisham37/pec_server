@@ -1,0 +1,43 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 git /repo --redact --config /repo/.gitleaks.toml
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # The e2e suite expects the docker-compose ports (test/harness.ts, vitest.config.e2e.ts).
+      DATABASE_URL: postgres://pec:pec@localhost:5436/pec
+      REDIS_URL: redis://localhost:6382
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: pec, POSTGRES_PASSWORD: pec, POSTGRES_DB: pec }
+        ports: ['5436:5432']
+        options: --health-cmd "pg_isready -U pec" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6382:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm security:audit
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: node migrate.mjs
+      - run: pnpm test:e2e
+      - run: pnpm build

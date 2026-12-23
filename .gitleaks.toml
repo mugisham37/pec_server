@@ -1,0 +1,14 @@
+title = "pec"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Development-only placeholders and test fixtures"
+regexTarget = "match"
+regexes = [
+  '''dev-only-[a-z0-9-]+''',
+  '''pecpecpec''',
+  '''pec-demo-2026''',
+  '''Owner-pass-2026''',
+]
