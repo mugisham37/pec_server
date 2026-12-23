@@ -1,0 +1,506 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0326e07a-006c-48c3-b9f8-ff89d8f4fc11",
+  "prevIds": [
+    "e6d4d660-6672-4f6c-9179-63ded624601c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "events",
+        "ticket_sales",
+        "buyer_email"
+      ],
+      "writes": [
+        "s|col|events.ticket_sales.buyer_email",
+        "n|col|events.ticket_sales.buyer_email",
+        "e|col|events.ticket_sales.buyer_email"
+      ],
+      "reads": [
+        "n|tbl|events.ticket_sales",
+        "n|sch|events"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "rent_invoices",
+        "rent_invoices_company_id_period_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.rent_invoices_company_id_period_index",
+        "n|idx|real_estate.rent_invoices_company_id_period_index",
+        "e|idx|real_estate.rent_invoices_company_id_period_index",
+        "n|rel|real_estate.rent_invoices_company_id_period_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.rent_invoices",
+        "n|sch|real_estate",
+        "n|col|real_estate.rent_invoices.company_id",
+        "n|col|real_estate.rent_invoices.period"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "rent_invoices",
+        "rent_invoices_company_id_due_date_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.rent_invoices_company_id_due_date_index",
+        "n|idx|real_estate.rent_invoices_company_id_due_date_index",
+        "e|idx|real_estate.rent_invoices_company_id_due_date_index",
+        "n|rel|real_estate.rent_invoices_company_id_due_date_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.rent_invoices",
+        "n|sch|real_estate",
+        "n|col|real_estate.rent_invoices.company_id",
+        "n|col|real_estate.rent_invoices.due_date"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "real_estate",
+        "rent_payments",
+        "rent_payments_company_id_paid_at_index"
+      ],
+      "writes": [
+        "s|idx|real_estate.rent_payments_company_id_paid_at_index",
+        "n|idx|real_estate.rent_payments_company_id_paid_at_index",
+        "e|idx|real_estate.rent_payments_company_id_paid_at_index",
+        "n|rel|real_estate.rent_payments_company_id_paid_at_index"
+      ],
+      "reads": [
+        "n|tbl|real_estate.rent_payments",
+        "n|sch|real_estate",
+        "n|col|real_estate.rent_payments.company_id",
+        "n|col|real_estate.rent_payments.paid_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "events",
+        "events",
+        "events_company_id_starts_at_index"
+      ],
+      "writes": [
+        "s|idx|events.events_company_id_starts_at_index",
+        "n|idx|events.events_company_id_starts_at_index",
+        "e|idx|events.events_company_id_starts_at_index",
+        "n|rel|events.events_company_id_starts_at_index"
+      ],
+      "reads": [
+        "n|tbl|events.events",
+        "n|sch|events",
+        "n|col|events.events.company_id",
+        "n|col|events.events.starts_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "events",
+        "ticket_sales",
+        "ticket_sales_event_id_sold_at_index"
+      ],
+      "writes": [
+        "s|idx|events.ticket_sales_event_id_sold_at_index",
+        "n|idx|events.ticket_sales_event_id_sold_at_index",
+        "e|idx|events.ticket_sales_event_id_sold_at_index",
+        "n|rel|events.ticket_sales_event_id_sold_at_index"
+      ],
+      "reads": [
+        "n|tbl|events.ticket_sales",
+        "n|sch|events",
+        "n|col|events.ticket_sales.event_id",
+        "n|col|events.ticket_sales.sold_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "events",
+        "ticket_sales",
+        "ticket_sales_company_id_sold_at_index"
+      ],
+      "writes": [
+        "s|idx|events.ticket_sales_company_id_sold_at_index",
+        "n|idx|events.ticket_sales_company_id_sold_at_index",
+        "e|idx|events.ticket_sales_company_id_sold_at_index",
+        "n|rel|events.ticket_sales_company_id_sold_at_index"
+      ],
+      "reads": [
+        "n|tbl|events.ticket_sales",
+        "n|sch|events",
+        "n|col|events.ticket_sales.company_id",
+        "n|col|events.ticket_sales.sold_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ecommerce",
+        "orders",
+        "orders_company_id_placed_at_index"
+      ],
+      "writes": [
+        "s|idx|ecommerce.orders_company_id_placed_at_index",
+        "n|idx|ecommerce.orders_company_id_placed_at_index",
+        "e|idx|ecommerce.orders_company_id_placed_at_index",
+        "n|rel|ecommerce.orders_company_id_placed_at_index"
+      ],
+      "reads": [
+        "n|tbl|ecommerce.orders",
+        "n|sch|ecommerce",
+        "n|col|ecommerce.orders.company_id",
+        "n|col|ecommerce.orders.placed_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ecommerce",
+        "orders",
+        "orders_company_id_delivered_at_index"
+      ],
+      "writes": [
+        "s|idx|ecommerce.orders_company_id_delivered_at_index",
+        "n|idx|ecommerce.orders_company_id_delivered_at_index",
+        "e|idx|ecommerce.orders_company_id_delivered_at_index",
+        "n|rel|ecommerce.orders_company_id_delivered_at_index"
+      ],
+      "reads": [
+        "n|tbl|ecommerce.orders",
+        "n|sch|ecommerce",
+        "n|col|ecommerce.orders.company_id",
+        "n|col|ecommerce.orders.delivered_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "ecommerce",
+        "returns",
+        "returns_company_id_requested_at_index"
+      ],
+      "writes": [
+        "s|idx|ecommerce.returns_company_id_requested_at_index",
+        "n|idx|ecommerce.returns_company_id_requested_at_index",
+        "e|idx|ecommerce.returns_company_id_requested_at_index",
+        "n|rel|ecommerce.returns_company_id_requested_at_index"
+      ],
+      "reads": [
+        "n|tbl|ecommerce.returns",
+        "n|sch|ecommerce",
+        "n|col|ecommerce.returns.company_id",
+        "n|col|ecommerce.returns.requested_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "events",
+        "table": "ticket_sales",
+        "name": "buyer_email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "rent_invoices",
+        "name": "rent_invoices_company_id_period_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "period",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "rent_invoices",
+        "name": "rent_invoices_company_id_due_date_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "due_date",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "real_estate",
+        "table": "rent_payments",
+        "name": "rent_payments_company_id_paid_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "paid_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "events",
+        "table": "events",
+        "name": "events_company_id_starts_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "starts_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "events",
+        "table": "ticket_sales",
+        "name": "ticket_sales_event_id_sold_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sold_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "events",
+        "table": "ticket_sales",
+        "name": "ticket_sales_company_id_sold_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sold_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ecommerce",
+        "table": "orders",
+        "name": "orders_company_id_placed_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "placed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ecommerce",
+        "table": "orders",
+        "name": "orders_company_id_delivered_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "delivered_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "ecommerce",
+        "table": "returns",
+        "name": "returns_company_id_requested_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "company_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "requested_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

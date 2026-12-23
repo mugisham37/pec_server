@@ -1,4 +1,4 @@
-# Local development database only. Production credentials come from the platform's secrets.
+# Local development infrastructure only. Production credentials come from the platform's secrets.
 services:
   postgres:
     image: postgres:17-alpine
@@ -14,5 +14,37 @@ services:
       test: ["CMD-SHELL", "pg_isready -U pec"]
       interval: 5s
       retries: 10
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6382:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: pec
+      MINIO_ROOT_PASSWORD: pecpecpec
+    ports:
+      - "9020:9000"
+      - "9021:9001"
+    volumes:
+      - pec_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 10
+  # Creates the bucket the API presigns into (S3_BUCKET, default "pec").
+  minio-init:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      sh -c "mc alias set local http://minio:9000 pec pecpecpec && mc mb --ignore-existing local/pec"
 volumes:
   pec_pg:
+  pec_minio:
