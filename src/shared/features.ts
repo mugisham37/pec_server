@@ -25,7 +25,7 @@ const PATHS: Record<Surface, [Feature, RegExp][]> = {
     ['real-estate', /^(listings|properties|units|applications|leads)\b/],
   ],
   account: [
-    ['real-estate', /^(rent|receipts|lease|maintenance|move-out|utilities|portfolio|tax)\b/],
+    ['real-estate', /^(rent|receipts|lease|maintenance|move-out|utilities|portfolio|tax|owner|contractor)\b/],
     ['events', /^(tickets|transfers|waitlist)\b/],
     ['ecommerce', /^(orders|returns|loyalty|addresses|business|customer|checkout|supplier\/(purchase-orders|deliveries|quotes))\b/],
   ],

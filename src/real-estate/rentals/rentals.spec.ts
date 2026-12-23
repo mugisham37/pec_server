@@ -1,3 +1,4 @@
+import { fundBalance } from './associations.service.js';
 import { escalated, poolShare } from './billing.service.js';
 import { needsRequisition } from '../maintenance.service.js';
 import { coAgentShare } from '../deals.service.js';
@@ -48,5 +49,11 @@ describe('rental rules', () => {
   it('splits a co-agent share', () => {
     expect(coAgentShare(1_000_000n, 40)).toBe(400_000n);
     expect(coAgentShare(333n, 50)).toBe(166n);
+  });
+});
+
+describe("owners' reserve fund", () => {
+  it('counts paid contributions less expenses', () => {
+    expect(fundBalance([{ status: 'paid', amount: 100n }, { status: 'due', amount: 50n }], [{ amount: 30n }])).toBe(70n);
   });
 });

@@ -4,7 +4,7 @@ import { identity } from './identity.js';
 
 // Kept in the `identity` schema: infra.protect_tenant_tables() already covers it (RLS).
 
-export const PARTY_ROLES = ['tenant', 'landlord', 'buyer', 'customer', 'business-customer', 'supplier', 'contractor', 'artist', 'promoter', 'sponsor', 'vendor', 'agent'] as const;
+export const PARTY_ROLES = ['tenant', 'landlord', 'buyer', 'customer', 'business-customer', 'supplier', 'contractor', 'artist', 'promoter', 'sponsor', 'vendor', 'agent', 'unit-owner'] as const;
 export const CONSENT_CHANNELS = ['sms', 'email', 'whatsapp', 'phone'] as const;
 
 export const partyKind = enumOf('party_kind', ['person', 'company']);

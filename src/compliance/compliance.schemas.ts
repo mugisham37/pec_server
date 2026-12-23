@@ -16,9 +16,13 @@ export const vatPeriodParam = z.string().regex(/^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/)
 
 /* taxes */
 export const returnsQuery = pageQuerySchema.extend({
-  type: TaxType.optional(),
+  /** One type or several, comma separated (`paye,rssb`). */
+  type: z.string().transform((v) => v.split(',')).pipe(z.array(TaxType)).optional(),
   status: z.enum(['draft', 'filed', 'paid']).optional(),
   year: z.coerce.number().int().min(2000).max(2100).optional(),
+  q: z.string().trim().max(100).optional(),
+  /** Unpaid and due within this many days (overdue included). */
+  dueWithin: z.coerce.number().int().min(0).max(366).optional(),
 });
 export const calendarSchema = z.object({ year: z.number().int().min(2000).max(2100) });
 export const fileReturnSchema = z.object({

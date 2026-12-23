@@ -86,6 +86,9 @@ export type TopUp = z.output<typeof topUpSchema>;
 
 export const inboxQuery = pageQuerySchema.extend({ tab: z.enum(['decide', 'open', 'decided', 'asked']).default('decide'), type: ApprovalSubject.optional() });
 export type InboxQuery = z.output<typeof inboxQuery>;
+/** What each web screen loads; `id` is a record (or approval) to include however old it is. */
+export const contextQuery = z.object({ screen: z.enum(['home', 'inbox', 'requisition', 'rules']).default('inbox'), id: uuid.optional() });
+export type ContextQuery = z.output<typeof contextQuery>;
 export const batchSchema = z.object({ ids: z.array(uuid).min(1).max(50) });
 export const publishSchema = z.object({ rules: z.array(ApprovalRule).min(1).max(30), note: z.string().max(500), changes: z.array(z.string().max(300)).max(50).default([]) });
 export type PublishInput = z.output<typeof publishSchema>;

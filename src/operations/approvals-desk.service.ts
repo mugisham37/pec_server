@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, getTableColumns, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gte, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../database/database.module.js';
 import { TxService } from '../database/tx.service.js';
 import { approvalRules, approvalRuleVersions, approvals, approvalSteps, receipts, requisitions, users } from '../database/schema/index.js';
@@ -13,7 +13,7 @@ import { AppError } from '../shared/errors.js';
 import { isFinance } from './access.js';
 import { approvalDetails } from './approval-details.js';
 import { keyset, type PageQuery } from '../shared/pagination.js';
-import type { InboxQuery, PublishInput } from './operations.schemas.js';
+import type { ContextQuery, InboxQuery, PublishInput } from './operations.schemas.js';
 import { RequisitionsRepository, toResponse } from './requisitions.repository.js';
 import { RequisitionsService } from './requisitions.service.js';
 import { BATCH_APPROVE_MAX, rwf } from './rules.js';
@@ -104,8 +104,7 @@ export class ApprovalsDeskService {
         .from(approvals)
         .innerJoin(approvalSteps, and(eq(approvalSteps.approvalId, approvals.id), eq(approvalSteps.step, approvals.currentStep)))
         .where(and(eq(approvals.status, 'pending'), user.role === 'department-manager' ? eq(approvals.departmentId, user.departmentId as never) : undefined))
-        .orderBy(asc(approvalSteps.dueAt))
-        .limit(200);
+        .orderBy(asc(approvalSteps.dueAt));
       const items = rows.map((r) => ({ ...view(r.approval), approverRole: r.approverRole, dueAt: r.dueAt, mine: mine.has(r.approval.id) }));
       return { items: items.sort((a, b) => Number(b.mine) - Number(a.mine)), mine: mine.size };
     });
@@ -148,42 +147,62 @@ export class ApprovalsDeskService {
   }
 
   /**
-   * One read for the web screens: the approvals this user may see (with ladders), their records
-   * and the reference data those screens name things with. Amounts go out as digit strings.
-   * shortcut: newest 300 approvals and 200 requisitions; page per screen when a company outgrows it.
+   * One read per web screen: the approvals this user may see (with ladders), their records
+   * and the reference data that screen names things with. Amounts go out as digit strings.
+   * shortcut: decided history is the last 90 days (plus the record asked for); older rows are on the paged lists.
    */
-  async context(user: SessionUser) {
+  async context(user: SessionUser, { screen, id }: ContextQuery) {
     const decidable = await this.decidable();
     return this.tx.withTx(async (tx) => {
       const rows = async (q: SQL) => ((await tx.execute(q)) as unknown as { rows: Record<string, unknown>[] }).rows;
       const may = (m: Module) => check(toPermissionUser(user), m, 'view', { asOf: this.clock.today(), grants: user.permissions }).ok;
       const finance = isFinance(user);
+      const since = new Date(this.clock.now().getTime() - 90 * 86_400_000);
       const mineStep = sql`exists (select 1 from operations.approval_steps s where s.approval_id = ${approvals.id} and s.approver_id = ${user.userId})`;
       const open = may('approvals')
         ? and(eq(approvals.status, 'pending'), user.role === 'department-manager' ? eq(approvals.departmentId, user.departmentId as never) : undefined)
         : undefined;
       const ids = decidable.map((a) => a.id);
       const all = finance || user.role === 'auditor' || RULE_EDITORS.includes(user.role);
+      // `id` may name the record or one of its approval rounds.
+      const asked = id ? sql`${approvals.subjectId} = coalesce((select x.subject_id from operations.approvals x where x.id = ${id}), ${id})` : undefined;
       const list = await tx
         .select()
         .from(approvals)
-        .where(all ? undefined : or(eq(approvals.requesterId, user.userId), mineStep, open, ids.length ? inArray(approvals.id, ids) : undefined))
-        .orderBy(desc(approvals.id))
-        .limit(300);
+        .where(
+          and(
+            all ? undefined : or(eq(approvals.requesterId, user.userId), mineStep, open, ids.length ? inArray(approvals.id, ids) : undefined),
+            or(eq(approvals.status, 'pending'), gte(approvals.createdAt, since), asked),
+          ),
+        )
+        .orderBy(desc(approvals.id));
       const steps = list.length
         ? await tx.select().from(approvalSteps).where(inArray(approvalSteps.approvalId, list.map((a) => a.id))).orderBy(asc(approvalSteps.step))
         : [];
       const subjects = list.filter((a) => a.subjectType === 'requisition').map((a) => a.subjectId);
-      const own = eq(requisitions.requesterId, user.userId);
-      const reqs = await this.repo.list(tx, finance || user.role === 'auditor' ? undefined : or(own, subjects.length ? inArray(requisitions.id, subjects) : undefined), 200);
+      if (id) subjects.push(id);
+      const records = screen !== 'rules';
+      const reqs = records
+        ? await this.repo.list(
+            tx,
+            and(
+              finance || user.role === 'auditor' ? undefined : or(eq(requisitions.requesterId, user.userId), subjects.length ? inArray(requisitions.id, subjects) : undefined),
+              or(notInArray(requisitions.status, ['reconciled', 'cancelled', 'rejected']), gte(requisitions.createdAt, since), subjects.length ? inArray(requisitions.id, subjects) : undefined),
+            ),
+          )
+        : [];
       const receiptRows = reqs.length ? await tx.select().from(receipts).where(inArray(receipts.requisitionId, reqs.map((r) => r.id))) : [];
       const quick: string[] = [];
-      for (const a of decidable) {
-        if (a.subjectType !== 'requisition') continue;
-        const r = reqs.find((x) => x.id === a.subjectId) ?? (await this.repo.get(tx, { id: a.subjectId }));
-        if ((await this.requisitions.checks(tx, r)).every((c) => c.state === 'ok')) quick.push(a.id);
-      }
-      const details = await approvalDetails(tx, list.filter((a) => a.subjectType !== 'requisition').map((a) => ({ type: a.subjectType, id: a.subjectId })));
+      if (screen === 'inbox')
+        for (const a of decidable) {
+          if (a.subjectType !== 'requisition') continue;
+          const r = reqs.find((x) => x.id === a.subjectId) ?? (await this.repo.get(tx, { id: a.subjectId }));
+          if ((await this.requisitions.checks(tx, r)).every((c) => c.state === 'ok')) quick.push(a.id);
+        }
+      const details = records ? await approvalDetails(tx, list.filter((a) => a.subjectType !== 'requisition').map((a) => ({ type: a.subjectType, id: a.subjectId }))) : new Map();
+      const money = screen === 'inbox' || screen === 'requisition';
+      const places = records;
+      const home = screen === 'home';
       const year = Number(this.clock.today().slice(0, 4));
       const realEstate = may('real-estate');
       // Names and roles are what every approval screen prints; the rest of the record is for user and rule admins.
@@ -200,24 +219,24 @@ export class ApprovalsDeskService {
         approvals: list.map((a) => ({ ...view(a), detail: details.get(a.subjectId), steps: steps.filter((s) => s.approvalId === a.id).map(({ companyId: _c, ...s }) => s) })),
         requisitions: reqs.map(toResponse),
         receipts: receiptRows.map(({ companyId: _c, ...x }) => x),
-        rules: (await tx.select().from(approvalRules)).map((r) => ({ ...r, quotesAbove: r.quotesAbove === null ? null : Number(r.quotesAbove) })),
+        rules: (home ? [] : await tx.select().from(approvalRules)).map((r) => ({ ...r, quotesAbove: r.quotesAbove === null ? null : Number(r.quotesAbove) })),
         users: await rows(
           people
             ? sql`select id, name, title, role, department_id as department, status, mfa, manager_id as "managerId", approval_limit::text as "approvalLimit" from identity.users`
             : sql`select id, name, role, department_id as department, status from identity.users where id in (${sql.join(named.map((id) => sql`${id}`), sql`, `)}) or role in ('finance-manager', 'ceo') or (role = 'department-manager' and department_id::text = ${user.departmentId ?? ''})`,
         ),
         delegations: delegationRows,
-        accounts: finance
+        accounts: finance && money
           ? await rows(sql`select a.id, a.slug, a.name, a.kind, a.institution, a.number_masked as "numberMasked", coalesce(b.balance, a.opening_balance)::text as balance from finance.accounts a left join finance.account_balances b on b.account_id = a.id where a.deleted_at is null order by a.name`)
           : [],
-        budgets: await rows(sql`select b.department_id as "departmentId", l.ledger_code as "ledgerCode", l.amount::text as amount from finance.budgets b join finance.budget_lines l on l.budget_id = b.id where b.fiscal_year = ${year}${ownDept === undefined ? sql`` : sql` and b.department_id::text = ${ownDept}`}`),
-        spend: await rows(sql`select department_id as "departmentId", ledger_code as "ledgerCode", sum(case when direction = 'out' then amount else -amount end)::text as amount from finance.transactions where status <> 'void' and date between ${`${year}-01-01`} and ${`${year}-12-31`}${ownDept === undefined ? sql`` : sql` and department_id::text = ${ownDept}`} group by 1, 2`),
-        events: may('events') ? await rows(sql`select id, slug, name, venue, status, to_json(starts_at) #>> '{}' as "startsAt" from events.events order by starts_at desc limit 200`) : [],
-        properties: realEstate ? await rows(sql`select id, slug, name from real_estate.properties order by name`) : [],
-        units: realEstate ? await rows(sql`select id, property_id as "propertyId", label from real_estate.units where deleted_at is null`) : [],
-        tenants: realEstate ? await rows(sql`select id, name from real_estate.tenants`) : [],
-        suppliers: may('ecommerce') ? await rows(sql`select id, name, tin from ecommerce.suppliers order by name`) : [],
-        loginEvents: may('users') ? await rows(sql`select id, to_json(at) #>> '{}' as at, success from identity.login_events where not success and at > now() - interval '7 days'`) : [],
+        budgets: !money ? [] : await rows(sql`select b.department_id as "departmentId", l.ledger_code as "ledgerCode", l.amount::text as amount from finance.budgets b join finance.budget_lines l on l.budget_id = b.id where b.fiscal_year = ${year}${ownDept === undefined ? sql`` : sql` and b.department_id::text = ${ownDept}`}`),
+        spend: !money ? [] : await rows(sql`select department_id as "departmentId", ledger_code as "ledgerCode", sum(case when direction = 'out' then amount else -amount end)::text as amount from finance.transactions where status <> 'void' and date between ${`${year}-01-01`} and ${`${year}-12-31`}${ownDept === undefined ? sql`` : sql` and department_id::text = ${ownDept}`} group by 1, 2`),
+        events: places && may('events') ? await rows(sql`select id, slug, name, venue, status, to_json(starts_at) #>> '{}' as "startsAt" from events.events order by starts_at desc`) : [],
+        properties: places && realEstate ? await rows(sql`select id, slug, name from real_estate.properties order by name`) : [],
+        units: home && realEstate ? await rows(sql`select id, property_id as "propertyId", label from real_estate.units where deleted_at is null`) : [],
+        tenants: home && realEstate ? await rows(sql`select id, name from real_estate.tenants`) : [],
+        suppliers: screen === 'requisition' && may('ecommerce') ? await rows(sql`select id, name, tin from ecommerce.suppliers order by name`) : [],
+        loginEvents: home && may('users') ? await rows(sql`select id, to_json(at) #>> '{}' as at, success from identity.login_events where not success and at > now() - interval '7 days'`) : [],
       };
     });
   }

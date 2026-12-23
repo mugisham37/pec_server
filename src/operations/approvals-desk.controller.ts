@@ -21,8 +21,8 @@ export class ApprovalsDeskController {
 
   @Get('context')
   @SignedIn()
-  context(@CurrentUser() me: SessionUser) {
-    return this.desk.context(me);
+  context(@CurrentUser() me: SessionUser, @Query({ schema: s.contextQuery }) query: s.ContextQuery) {
+    return this.desk.context(me, query);
   }
 
   @Get('mine')

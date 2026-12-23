@@ -266,7 +266,7 @@ export class PurposeHandlers implements OnModuleInit {
    */
   private async bookRefund(tx: Tx, intent: Intent, b: Booking) {
     const original = one(await tx.select().from(paymentIntents).where(eq(paymentIntents.id, intent.subjectId!)), 'Payment');
-    const code = !original.appliedAt ? LEDGER.suspense : original.purpose === 'rent-invoice' ? LEDGER.rent : original.purpose === 'deposit' ? LEDGER.deposits : LEDGER.salesReturns;
+    const code = !original.appliedAt ? LEDGER.suspense : original.purpose === 'rent-invoice' ? LEDGER.rent : original.subjectType === 'contribution' ? LEDGER.reserveFund : original.purpose === 'deposit' ? LEDGER.deposits : original.purpose === 'invoice' ? LEDGER.otherIncome : LEDGER.salesReturns;
     await this.ledger.moveMoney(tx, {
       accountId: b.accountId,
       amount: intent.amount,

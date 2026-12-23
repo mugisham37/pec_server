@@ -24,6 +24,7 @@ type Lists = Pick<z.output<typeof s.updatePartyBody>, 'contacts' | 'addresses' |
 
 /** Tables of this module, handled explicitly by merge, export and anonymise. */
 const OWN = ['party_roles', 'party_contacts', 'party_addresses', 'consents', 'party_accounts', 'party_sessions', 'otp_codes'];
+import { toRegisters } from './registers.js';
 
 @Injectable()
 export class PartyRecordsService {
@@ -168,27 +169,11 @@ export class PartyRecordsService {
         .where(eq(parties.id, id))
         .returning();
       await this.saveLists(tx, id, { contacts, addresses, consents: given });
-      await this.toRegisters(tx, p!);
+      await toRegisters(tx, this.key, p!);
       await this.index(tx, p!);
       await this.record(p!, 'update', `Edited ${p!.name}`, { before: { name: before.name, tin: before.tin } });
       return this.detail(tx, id);
     });
-  }
-
-  /**
-   * The old registers (tenants, customers, landlords, suppliers) repeat name, contacts and TIN: keep them in step.
-   * They have no edit screens of their own, so this one direction is the whole sync.
-   */
-  private async toRegisters(tx: Tx, p: Party) {
-    const phone = this.open(p.phoneEnc);
-    const email = this.open(p.emailEnc);
-    const own = { name: p.name, tin: p.tin, email, phoneEnc: p.phoneEnc, phoneBidx: p.phoneBidx };
-    await tx.update(tenants).set(own).where(eq(tenants.partyId, p.id));
-    await tx.update(customers).set(own).where(eq(customers.partyId, p.id));
-    const contact = { ...(phone && { phone }), ...(email && { email }) };
-    await tx.update(landlords).set({ name: p.name, tin: p.tin, contact }).where(eq(landlords.partyId, p.id));
-    // A supplier's TIN is required and unique: only ever replace it with another one.
-    await tx.update(suppliers).set({ name: p.name, contact, ...(p.tin && { tin: p.tin }) }).where(eq(suppliers.partyId, p.id));
   }
 
   setRole(id: string, role: PartyRole, status: 'active' | 'inactive') {

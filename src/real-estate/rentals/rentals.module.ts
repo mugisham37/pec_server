@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { LedgerModule } from '../../finance/ledger/ledger.module.js';
 import { TemplatesModule } from '../../templates/templates.module.js';
 import { RealEstateModule } from '../real-estate.module.js';
+import { AssociationsService } from './associations.service.js';
 import { BillingService } from './billing.service.js';
 import { MarketService } from './market.service.js';
 import { OwnersService } from './owners.service.js';
@@ -15,7 +16,7 @@ import { UpkeepService } from './upkeep.service.js';
 @Module({
   imports: [LedgerModule, RealEstateModule, TemplatesModule],
   controllers: [RentalsController, PublicRentalsController, AccountRentalsController],
-  providers: [RentalsService, MarketService, TenancyService, BillingService, UpkeepService, OwnersService, PortalService],
+  providers: [AssociationsService, RentalsService, MarketService, TenancyService, BillingService, UpkeepService, OwnersService, PortalService],
   exports: [RentalsService],
 })
 export class RentalsModule {}

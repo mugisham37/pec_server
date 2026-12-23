@@ -30,7 +30,8 @@
     "db:owner": "node --env-file-if-exists=.env dist/database/seed/owner.js",
     "db:backfill-parties": "node --env-file-if-exists=.env dist/parties/backfill.js",
     "start:worker": "node dist/worker.js",
-    "security:audit": "pnpm audit --prod --audit-level=high"
+    "security:audit": "pnpm audit --prod --audit-level=high",
+    "seed:browser": "vitest run --config ./test/browser-fixture.config.ts"
   },
   "dependencies": {
     "@nestjs/authentication": "^1",

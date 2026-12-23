@@ -65,9 +65,12 @@ export class UsersService {
 
   async list(me: SessionUser, query: z.output<typeof usersQuery>) {
     const scoped = this.scopedDepartment(me);
-    if (scoped && query.department && query.department !== scoped) return { items: [], nextCursor: null };
-    const page = await this.repo.list({ ...query, department: scoped ?? query.department }, query.limit);
-    return { ...page, items: page.items.map((u) => this.view(u)) };
+    if (scoped && query.department && !query.department.includes(scoped as 'finance')) return { items: [], nextCursor: null, counts: [] };
+    const filter = { ...query, department: scoped ? [scoped] : query.department };
+    const page = await this.repo.list(filter, query.limit);
+    // First page only.
+    const counts = query.cursor ? undefined : await this.repo.counts(filter);
+    return { ...page, items: page.items.map((u) => this.view(u)), counts };
   }
 
   private async row(id: string) {

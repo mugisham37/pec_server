@@ -67,10 +67,12 @@ export const delegatesQuery = z.object({ on: date.optional() });
 /* users and roles */
 export const usersQuery = pageQuery.extend({
   sort: pageQuerySchema.shape.sort,
-  role: RoleSlug.optional(),
-  department: DepartmentId.optional(),
+  /** Comma separated; department `all` means company-wide (no department). */
+  role: z.string().transform((v) => v.split(',')).pipe(z.array(RoleSlug)).optional(),
+  department: z.string().transform((v) => v.split(',')).pipe(z.array(z.union([DepartmentId, z.literal('all')]))).optional(),
   status: z.enum(['active', 'invited', 'suspended']).optional(),
   q: z.string().trim().max(100).optional(),
+  slug: z.string().max(100).optional(),
 });
 const memberFields = {
   role: RoleSlug,

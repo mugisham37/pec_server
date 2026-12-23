@@ -59,8 +59,13 @@ export class FulfilmentService implements OnModuleInit {
   onModuleInit() {
     this.calendar.register({
       key: 'deliveries',
-      items: (user, from, to) => {
-        allow(user, 'view');
+      items: async (user, from, to) => {
+        // The calendar asks every source: no shop access just means no deliveries.
+        try {
+          allow(user, 'view');
+        } catch {
+          return [];
+        }
         return this.tx.withTx(async (tx) => {
           const rows = await tx
             .select({ id: deliveries.id, ref: deliveries.orderRef, at: deliveries.createdAt, slot: orders.slot, rider: orders.riderName })

@@ -27,6 +27,7 @@ import { IdentityModule } from './identity/identity.module.js';
 import { OrgModule } from './org/org.module.js';
 import { OperationsModule } from './operations/operations.module.js';
 import { PlatformModule } from './platform/platform.module.js';
+import { CompanyBillingModule } from './platform/billing.module.js';
 import { AuthModule } from './shared/auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 import { CoreModule } from './shared/core.module.js';
@@ -38,7 +39,7 @@ import { RecordsModule } from './records/records.module.js';
 
 @Module({
   // SharedServicesModule comes before anything that registers a global interceptor, so idempotency stays outermost.
-  imports: [CoreModule, SharedServicesModule.forRoot({ worker: false }), OperationsModule, RateLimitModule, AuthModule, LedgerModule, FinanceModule, IdentityModule, OrgModule, PlatformModule, RealEstateModule, RentalsModule, ComplianceModule, HealthModule, ImportsModule, RecordsModule, EventsModule, EcommerceModule, PartiesModule, CommsModule, TemplatesModule, WorkModule, AnalyticsModule, LocationsModule, CheckoutModule, ProvidersModule.forRoot({ worker: false }), PaymentsModule.forRoot({ worker: false }), AccountSummaryModule, CalendarSourcesModule, AccountModule, CalendarModule, HrModule, EventOpsModule, RetailModule],
+  imports: [CoreModule, SharedServicesModule.forRoot({ worker: false }), OperationsModule, RateLimitModule, AuthModule, LedgerModule, FinanceModule, IdentityModule, OrgModule, PlatformModule, RealEstateModule, RentalsModule, ComplianceModule, HealthModule, ImportsModule, RecordsModule, EventsModule, EcommerceModule, PartiesModule, CommsModule, TemplatesModule, WorkModule, AnalyticsModule, LocationsModule, CheckoutModule, ProvidersModule.forRoot({ worker: false }), PaymentsModule.forRoot({ worker: false }), AccountSummaryModule, CalendarSourcesModule, AccountModule, CalendarModule, HrModule, EventOpsModule, RetailModule, CompanyBillingModule],
   providers: [
     { provide: APP_PIPE, useFactory: () => new StandardSchemaValidationPipe() },
     { provide: APP_FILTER, useClass: ProblemFilter },

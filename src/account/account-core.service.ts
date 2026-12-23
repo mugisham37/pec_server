@@ -24,6 +24,7 @@ import { AccountSummaryRegistry } from './summary.js';
 
 /** Title of the extra phone numbers a person added about themselves. */
 const OWN_PHONE = 'own-phone';
+import { toRegisters } from '../parties/registers.js';
 
 @Injectable()
 export class AccountCoreService implements OnModuleInit {
@@ -126,6 +127,7 @@ export class AccountCoreService implements OnModuleInit {
           .values({ companyId, partyId, channel: channel as 'sms', purpose: 'marketing', ...set })
           .onConflictDoUpdate({ target: [consents.partyId, consents.channel, consents.purpose], set });
       }
+      await toRegisters(tx, this.key, row!);
       await this.search.index(tx, { entityType: 'party', entityId: partyId, title: row!.name, href: `/people/${partyId}`, module: 'parties' });
       await this.audit.record({ action: 'update', entity: 'party', entityId: partyId, entityRef: row!.name, summary: `${row!.name} updated their profile`, module: 'parties' });
     });

@@ -13,6 +13,7 @@ import { Clock } from '../../shared/clock.js';
 import { StorageService } from '../../shared/storage/storage.service.js';
 import { assertRe, DEPT } from '../common.js';
 import { rows } from '../queries.js';
+import { AssociationsService } from './associations.service.js';
 import { BillingService } from './billing.service.js';
 import { MarketService } from './market.service.js';
 import { OwnersService } from './owners.service.js';
@@ -37,6 +38,7 @@ export class RentalsService implements OnApplicationBootstrap {
     private readonly upkeep: UpkeepService,
     private readonly owners: OwnersService,
     private readonly storage: StorageService,
+    private readonly associations: AssociationsService,
   ) {}
 
   /** Photo keys sent with a record or a step are checked in storage before the transaction. */
@@ -55,19 +57,20 @@ export class RentalsService implements OnApplicationBootstrap {
   /** Deposits and payouts also pay holding deposits, instalments and deposit refunds. Wraps the handlers registered at init. */
   onApplicationBootstrap() {
     const deposit = this.purposes.get('deposit');
-    const mine = (type: string) => type === 'application' || type === 'instalment';
+    const mine = (type: string) => type === 'application' || type === 'instalment' || type === 'contribution';
     this.purposes.register({
       purposes: ['deposit'],
       authorize: (user) => deposit.authorize(user),
       describe: async (tx, subject, wanted, user) => {
         if (!mine(subject.type)) return deposit.describe(tx, subject, wanted, user);
-        const kind = subject.type === 'application' ? 'applications' : 'instalments';
+        const kind = subject.type === 'application' ? 'applications' : subject.type === 'contribution' ? 'contributions' : 'instalments';
         const rec = await must(tx, kind, subject.id!);
         if (kind === 'applications' ? !['screening', 'approved'].includes(rec.status) : rec.status !== 'due') throw new AppError('conflict', 'This is not waiting for payment.');
-        return { amount: rec.amount!, direction: 'in', partyId: rec.partyId, label: kind === 'applications' ? `Holding deposit ${rec.ref}` : `Instalment ${rec.ref}` };
+        return { amount: rec.amount!, direction: 'in', partyId: rec.partyId, label: `${{ applications: 'Holding deposit', contributions: 'Contribution', instalments: 'Instalment' }[kind]} ${rec.ref}` };
       },
       apply: async (tx, intent, actor, booking) => {
         if (!mine(intent.subjectType)) return deposit.apply(tx, intent, actor, booking);
+        if (intent.subjectType === 'contribution') return this.associations.paid(tx, intent.subjectId!, booking, intent.amount);
         if (intent.subjectType === 'instalment') return this.owners.instalmentPaid(tx, intent.subjectId!, booking, intent.amount);
         const rec = await must(tx, 'applications', intent.subjectId!, true);
         if (rec.status !== 'approved') throw new AppError('conflict', 'This application is not waiting for a deposit.');
@@ -92,7 +95,7 @@ export class RentalsService implements OnApplicationBootstrap {
   }
 
   private def(kind: string): Register {
-    this.all ??= { ...this.market.registers(), ...this.tenancy.registers(), ...this.billing.registers(), ...this.upkeep.registers(), ...this.owners.registers() };
+    this.all ??= { ...this.market.registers(), ...this.tenancy.registers(), ...this.billing.registers(), ...this.upkeep.registers(), ...this.owners.registers(), ...this.associations.registers() };
     const def = Object.hasOwn(this.all, kind) ? this.all[kind] : undefined;
     if (!def) throw new AppError('not-found', 'Unknown register.');
     return def;
@@ -181,6 +184,8 @@ export class RentalsService implements OnApplicationBootstrap {
         projects: await records('projects', sql`data->>'name'`),
         projectUnits: await records('project-units', sql`ref || ' · ' || (data->>'label') || ' (' || status || ')'`),
         reservations: await records('reservations', sql`ref || ' · ' || (data->>'name')`),
+        associations: await records('associations', sql`data->>'name'`),
+        moneyAccounts: await opt(sql`select id as value, name as label from finance.accounts where deleted_at is null order by name`),
       };
     });
   }
@@ -191,6 +196,7 @@ export class RentalsService implements OnApplicationBootstrap {
     await this.billing.monthly();
     await this.billing.collections();
     await this.upkeep.run();
+    await this.associations.run();
     await this.market.reminders();
   }
 }

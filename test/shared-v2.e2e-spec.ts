@@ -128,6 +128,23 @@ describe('shared platform flows (34-36) and payroll', () => {
     ).not.toContain('rate');
   });
 
+  it('keeps the registers in step when a person edits their profile', async () => {
+    await ceo.post('/customers', { name: 'Eric Habimana', phone: '0788555002' });
+    const [{ party_id }] = (await sql(`select party_id from ecommerce.customers where name = 'Eric Habimana'`)) as { party_id: string }[];
+    const me = await accountOf(app, ceo, party_id);
+    await me.post('/profile', { name: 'Eric H. Habimana', language: 'en' });
+    const rows = (await sql(`select name from ecommerce.customers where party_id = $1`, [party_id])) as { name: string }[];
+    expect(rows[0]!.name).toBe('Eric H. Habimana');
+  });
+
+  it('serves the per-screen reads and the paged lists', async () => {
+    for (const screen of ['home', 'inbox', 'requisition', 'rules']) expect((await ceo.get(`/approvals/context?screen=${screen}`)).users.length).toBeGreaterThan(0);
+    const users = await ceo.get('/users?limit=1&department=all,events&role=ceo,system-admin');
+    expect(users.items).toHaveLength(1);
+    expect(users.counts.length).toBeGreaterThan(0);
+    await ceo.get('/tax-returns?limit=5&year=2026&type=paye,rssb&q=TAX&dueWithin=30');
+  });
+
   it('36: a data export needs a second person, then the job produces the file', async () => {
     const raised = await finance.post(`/parties/${partyId}/data-requests`, {
       kind: 'export',

@@ -229,6 +229,28 @@ export class AccountRentalsController {
     return this.portal.landlordAct(s, key, verb, body);
   }
 
+  @Get('owner/:section')
+  owner(@Param('section', { schema: id }) s: string) {
+    return this.page(this.portal.owned(s));
+  }
+
+  @Get('owner/:section/:id')
+  ownerOne(@Param('section', { schema: id }) s: string, @Id() key: string) {
+    return this.detail(this.portal.owned(s), key);
+  }
+
+  @Post('owner/:section/:id/:verb')
+  @HttpCode(200)
+  @Idempotent()
+  ownerAct(@Param('section', { schema: id }) s: string, @Id() key: string, @Param('verb', { schema: id }) verb: string, @Body() body: unknown) {
+    return this.portal.ownedPay(s, key, verb, body);
+  }
+
+  @Post('contractor/uploads')
+  contractorUpload(@Body({ schema: file }) body: z.output<typeof file>) {
+    return this.portal.contractorUpload(body);
+  }
+
   @Get('contractor/:section')
   contractor(@Param('section', { schema: id }) s: string) {
     return this.page(this.portal.contractor(s));

@@ -22,3 +22,4 @@ export * from './analytics.js';
 export * from './rentals.js';
 export * from './shop.js';
 export * from './events-v2.js';
+export * from './billing.js';

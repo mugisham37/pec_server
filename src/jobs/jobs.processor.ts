@@ -8,6 +8,7 @@ import type { Database } from '../database/database.module.js';
 import { companies, platformSessions, sessions } from '../database/schema/index.js';
 import { KpiService } from '../analytics/kpi.service.js';
 import { CheckoutService } from '../checkout/checkout.service.js';
+import { CompanyBillingService } from '../platform/billing.service.js';
 import { RentalsService } from '../real-estate/rentals/rentals.service.js';
 import { LateFeesService } from '../real-estate/late-fees.service.js';
 import { ApprovalsService } from '../shared/approvals/approvals.service.js';
@@ -35,6 +36,7 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
     private readonly jobs: CompanyJobs,
     private readonly lateFees: LateFeesService,
     private readonly rentals: RentalsService,
+    private readonly billing: CompanyBillingService,
     private readonly checkout: CheckoutService,
     private readonly kpis: KpiService,
     private readonly approvals: ApprovalsService,
@@ -52,7 +54,9 @@ export class JobsProcessor extends WorkerHost implements OnApplicationBootstrap 
   async process(job: Job) {
     const name = job.name as JobName;
     if (name === 'cleanup') return this.cleanup();
-    const run: Record<Exclude<JobName, 'cleanup'>, (companyId: string) => Promise<unknown>> = {
+    // Cross-company by nature.
+    if (name === 'billing') return this.billing.run();
+    const run: Record<Exclude<JobName, 'cleanup' | 'billing'>, (companyId: string) => Promise<unknown>> = {
       'checkout-expiry': () => this.checkout.expire(),
       'late-fees': () => this.lateFees.run(),
       rentals: () => this.rentals.daily(),

@@ -20,6 +20,7 @@ import { MaintenanceService } from '../maintenance.service.js';
 import * as v from '../views.js';
 import { add, find, must, patch, rwf, systemActor, R } from './records.js';
 import { day, one, req, str } from './shared.js';
+import { AssociationsService } from './associations.service.js';
 import { OwnersService } from './owners.service.js';
 import { TenancyService } from './tenancy.service.js';
 import { UpkeepService, workDone } from './upkeep.service.js';
@@ -33,6 +34,7 @@ const bodies = {
   note: z.object({ note: str.optional(), reason: str.optional() }),
   moveOut: z.object({ moveOutDate: day, reason: req }),
   date: z.object({ date: day }),
+  invoice: z.object({ number: req.max(60), amount: rwf, file: z.string().min(1).max(200) }),
   quote: z.object({ amount: rwf, leadDays: z.coerce.number().int().optional(), note: str.optional() }),
 };
 
@@ -50,6 +52,7 @@ export class PortalService implements OnModuleInit {
     private readonly upkeep: UpkeepService,
     private readonly owners: OwnersService,
     private readonly summaries: AccountSummaryRegistry,
+    private readonly associations: AssociationsService,
   ) {}
 
   onModuleInit() {
@@ -73,7 +76,9 @@ export class PortalService implements OnModuleInit {
       }
       const approvals = await find(tx, 'approvals', eq(R.partyId, partyId), eq(R.status, 'pending')).limit(3);
       for (const a of approvals) items.push({ title: `Approve a repair at ${a.data.property}`, detail: `${a.data.title} · ${rwfText(a.amount!)}`, href: '/account/landlord/approvals', priority: 1 });
-      const jobs = await find(tx, 'work-orders', eq(R.partyId, partyId), eq(R.status, 'issued')).limit(3);
+      const jobs = await find(tx, 'work-orders', eq(R.partyId, partyId), inArray(R.status, ['issued', 'started'])).limit(3);
+      const contributions = await find(tx, 'contributions', eq(R.partyId, partyId), eq(R.status, 'due')).limit(3);
+      for (const c of contributions) items.push({ title: `Contribution due: ${c.data.association}`, detail: rwfText(c.amount!), href: '/account/owner/contributions', priority: 1 });
       for (const j of jobs) items.push({ title: `Job to do: ${j.data.title}`, href: '/account/contractor/work-orders', priority: 1 });
       const quotes = await find(tx, 'quotes', eq(R.partyId, partyId), eq(R.status, 'requested')).limit(3);
       for (const q of quotes) items.push({ title: `Quote wanted: ${q.data.title}`, href: '/account/contractor/quote-requests', priority: 1 });
@@ -328,30 +333,67 @@ export class PortalService implements OnModuleInit {
     });
   }
 
+  /* ── unit owner ────────────────────────────────────────── */
+
+  owned(section: string) {
+    return this.tx.withTx((tx) => this.associations.account(tx, AccountContext.require().partyId, section));
+  }
+
+  /** The charge is the contribution's own amount; only the signed-in owner's can be paid. */
+  async ownedPay(section: string, id: string, verb: string, input: unknown) {
+    if (section !== 'contributions' || verb !== 'pay') throw new AppError('not-found', 'Not found.');
+    const body = this.parse(bodies.pay, input);
+    await this.tx.withTx(async (tx) => {
+      const rec = await must(tx, 'contributions', id);
+      if (rec.partyId !== AccountContext.require().partyId) throw new AppError('not-found', 'Not found.');
+    });
+    const intent = await this.payments.createIntent(systemActor(), { purpose: 'deposit', subject: { type: 'contribution', id }, method: body.method, phone: body.phone });
+    await this.payments.start(intent.id);
+    return { paymentId: intent.id };
+  }
+
   /* ── contractor ────────────────────────────────────────── */
 
   contractor(section: string) {
     if (section !== 'work-orders' && section !== 'quote-requests') throw new AppError('not-found', 'Not found.');
     return this.tx.withTx(async (tx) => {
       const recs = await find(tx, section === 'work-orders' ? 'work-orders' : 'quotes', partyScope(R.partyId));
-      return recs.map((r) => ({ id: r.id, ref: r.ref, title: r.data.title, amount: r.amount, status: r.status, date: addDays(r.createdAt.toISOString().slice(0, 10), 0), actions: r.status === 'issued' ? ['done'] : r.status === 'requested' ? ['submit'] : [] }));
+      const places = recs.length ? await tx.select({ id: properties.id, name: properties.name, address: properties.address }).from(properties).where(inArray(properties.id, recs.flatMap((r) => r.propertyId ?? []))) : [];
+      return recs.map((r) => {
+        const place = places.find((p) => p.id === r.propertyId);
+        const invoice = r.data.invoice as { number: string } | undefined;
+        const actions =
+          r.status === 'requested' ? ['submit'] : r.status === 'issued' ? ['start', 'done'] : r.status === 'started' ? ['done'] : (r.status === 'done' || r.status === 'signed-off') && !invoice ? ['invoice'] : [];
+        return { id: r.id, ref: r.ref, title: r.data.title, amount: r.amount, status: r.status, date: r.createdAt.toISOString().slice(0, 10), property: place?.name, address: place?.address, invoiceNumber: invoice?.number, actions };
+      });
     });
   }
 
-  contractorAct(section: string, id: string, verb: string, input: unknown) {
+  /** Invoices may be a PDF; work photos are images. */
+  contractorUpload(file: { mime: string; sizeBytes: number }) {
+    if (!file.mime.startsWith('image/') && file.mime !== 'application/pdf') throw new AppError('invalid', 'Only photos and PDF files can be added.');
+    return this.storage.presignUpload(file);
+  }
+
+  async contractorAct(section: string, id: string, verb: string, input: unknown) {
+    const act = `${section}/${verb}`;
+    if (!['quote-requests/submit', 'work-orders/start', 'work-orders/done', 'work-orders/invoice'].includes(act)) throw new AppError('not-found', 'Not found.');
+    // Files are checked in storage before the transaction opens.
+    const done = act === 'work-orders/done' ? this.parse(workDone, input) : undefined;
+    const invoice = act === 'work-orders/invoice' ? this.parse(bodies.invoice, input) : undefined;
+    const uploads = await Promise.all([...(done?.photos ?? []), ...(invoice ? [invoice.file] : [])].map((k) => this.storage.verifyUpload(k)));
+    if (done && uploads.some((u) => !u.mime.startsWith('image/'))) throw new AppError('invalid', 'Photos must be images.');
     return this.tx.withTx(async (tx) => {
-      const kind = section === 'work-orders' && verb === 'done' ? 'work-orders' : section === 'quote-requests' && verb === 'submit' ? 'quotes' : undefined;
-      if (!kind) throw new AppError('not-found', 'Not found.');
-      const rec = await must(tx, kind, id, true);
+      const rec = await must(tx, section === 'work-orders' ? 'work-orders' : 'quotes', id, true);
       if (rec.partyId !== AccountContext.require().partyId) throw new AppError('not-found', 'Not found.');
-      if (rec.status !== (kind === 'quotes' ? 'requested' : 'issued')) throw new AppError('conflict', 'Already done.');
-      if (kind === 'quotes') {
+      const from = { 'quote-requests/submit': ['requested'], 'work-orders/start': ['issued'], 'work-orders/done': ['issued', 'started'], 'work-orders/invoice': ['done', 'signed-off'] }[act]!;
+      if (!from.includes(rec.status) || (invoice && rec.data.invoice)) throw new AppError('conflict', 'Already done.');
+      if (done) await patch(tx, rec, { status: 'done', ...this.upkeep.done(rec, done) });
+      else if (invoice) await patch(tx, rec, { data: { invoice, documents: [{ key: invoice.file, name: `Invoice ${invoice.number}` }] } });
+      else if (act === 'work-orders/start') await patch(tx, rec, { status: 'started', data: { startedAt: this.clock.now().toISOString() } });
+      else {
         const body = this.parse(bodies.quote, input);
         await patch(tx, rec, { status: 'submitted', amount: BigInt(body.amount), data: body });
-      } else {
-        // shortcut: the account screen sends no photos; verify them in storage (outside this transaction) if it starts to.
-        const { photos: _, ...done } = this.parse(workDone, input);
-        await patch(tx, rec, { status: 'done', ...this.upkeep.done(rec, done) });
       }
     });
   }

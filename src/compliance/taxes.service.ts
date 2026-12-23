@@ -1,5 +1,5 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { and, getTableColumns, asc, desc, eq, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
+import { and, getTableColumns, asc, desc, eq, ilike, inArray, isNotNull, isNull, like, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../database/database.module.js';
 import {
@@ -52,23 +52,27 @@ export class TaxesService implements OnModuleInit, ApprovalSubjectHandler {
   list(query: z.output<typeof returnsQuery>) {
     return this.tx.withTx(async (tx) => {
       const k = keyset(query.sort, { dueDate: taxReturns.dueDate, ref: taxReturns.ref, period: taxReturns.period, type: taxReturns.type }, 'dueDate', taxReturns.id, query.cursor);
+      const like_ = query.q ? `%${query.q.replace(/[\\%_]/g, '\\$&')}%` : undefined;
+      // Everything but the type, so the type tabs can be counted.
+      const scope = and(
+        query.status ? eq(taxReturns.status, query.status) : undefined,
+        query.year ? like(taxReturns.period, `${query.year}%`) : undefined,
+        query.dueWithin === undefined ? undefined : and(ne(taxReturns.status, 'paid'), lte(taxReturns.dueDate, addDays(this.clock.today(), query.dueWithin))),
+        like_ ? or(ilike(taxReturns.ref, like_), ilike(taxReturns.period, like_), ilike(taxReturns.acknowledgement, like_)) : undefined,
+      );
       const rows = await tx
         .select({ ...getTableColumns(taxReturns), cursorKey: k.key })
         .from(taxReturns)
-        .where(
-          and(
-            query.type ? eq(taxReturns.type, query.type) : undefined,
-            query.status ? eq(taxReturns.status, query.status) : undefined,
-            query.year ? like(taxReturns.period, `${query.year}%`) : undefined,
-            k.after,
-          ),
-        )
+        .where(and(scope, query.type ? inArray(taxReturns.type, query.type) : undefined, k.after))
         .orderBy(...k.orderBy)
         .limit(query.limit + 1);
       const page = k.page(rows, query.limit);
       const items = [];
       for (const r of page.items) items.push(await this.row(tx, r));
-      return { ...page, items };
+      const documents = await this.documentsOf(tx, 'tax-return', page.items.map((r) => r.id));
+      // First page only.
+      const counts = query.cursor ? undefined : await tx.select({ type: taxReturns.type, count: sql<number>`count(*)::int` }).from(taxReturns).where(scope).groupBy(taxReturns.type);
+      return { ...page, items, documents, counts };
     });
   }
 

@@ -76,7 +76,7 @@ export class UpkeepService {
         status: 'issued',
         schema: z.never(),
         actions: {
-          done: { from: ['issued'], to: 'done', schema: workDone, run: async ({ rec, body }) => this.done(rec, body) },
+          done: { from: ['issued', 'started'], to: 'done', schema: workDone, run: async ({ rec, body }) => this.done(rec, body) },
           'sign-off': { from: ['done'], to: 'signed-off', schema: z.object({ signedBy: req }), run: async ({ body }) => ({ data: { signedBy: body.signedBy } }) },
           bill: {
             from: ['done', 'signed-off'],
