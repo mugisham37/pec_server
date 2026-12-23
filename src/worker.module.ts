@@ -1,0 +1,15 @@
+import { EcommerceModule } from './ecommerce/ecommerce.module.js';
+import { FinanceModule } from './finance/finance.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
+import { EventsModule } from './events/events.module.js';
+import { ComplianceModule } from './compliance/compliance.module.js';
+import { LedgerModule } from './finance/ledger/ledger.module.js';
+import { Module } from '@nestjs/common';
+import { OperationsJobsModule } from './operations/operations-jobs.module.js';
+import { CoreModule } from './shared/core.module.js';
+import { SharedServicesModule } from './shared/services.module.js';
+import { ImportsModule } from './imports/imports.module.js';
+
+/** Background processors: outbox consumers, imports and scheduled jobs (src/jobs). */
+@Module({ imports: [JobsModule, ComplianceModule, CoreModule, SharedServicesModule.forRoot({ worker: true }), OperationsJobsModule, LedgerModule, FinanceModule, ImportsModule, EventsModule, EcommerceModule] })
+export class WorkerModule {}

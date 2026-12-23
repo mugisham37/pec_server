@@ -1,24 +1,61 @@
 import { z } from 'zod';
 
+/** Development-only fallbacks; production must set every one of these. */
+const DEV_SECRETS = {
+  SESSION_SECRET: 'dev-only-session-secret-change-me-00000000',
+  CSRF_SECRET: 'dev-only-csrf-secret-change-me-000000000000',
+  /** Encrypts PII and TOTP secrets at rest. */
+  PII_KEY: 'dev-only-pii-key-change-me-0000000000000000',
+  /** Signs ticket QR codes; rotating it voids every printed QR. */
+  TICKET_QR_SECRET: 'dev-only-ticket-qr-secret-change-me-00000',
+  S3_ACCESS_KEY: 'pec',
+  S3_SECRET_KEY: 'pecpecpec',
+} as const;
+
+const secret = z.string().min(32).optional();
+
 /** Validated at boot: a missing or malformed variable stops the app before it serves anything. */
-export const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
-  CORS_ORIGINS: z
-    .string()
-    .default('http://localhost:3000')
-    .transform((s) =>
-      s
-        .split(',')
-        .map((o) => o.trim())
-        .filter(Boolean),
-    ),
-  THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
-  SWAGGER_ENABLED: z.stringbool().default(true),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATABASE_POOL_MAX: z.coerce.number().int().positive().default(10),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }).default('redis://localhost:6382'),
+    S3_ENDPOINT: z.url().default('http://localhost:9020'),
+    S3_REGION: z.string().default('us-east-1'),
+    S3_BUCKET: z.string().default('pec'),
+    S3_ACCESS_KEY: z.string().min(1).optional(),
+    S3_SECRET_KEY: z.string().min(1).optional(),
+    SESSION_SECRET: secret,
+    CSRF_SECRET: secret,
+    PII_KEY: secret,
+    TICKET_QR_SECRET: secret,
+    /** Public origin of pec_web: CORS, CSRF origin checks, links in mail. */
+    APP_ORIGIN: z.url().default('http://localhost:3000'),
+    CORS_ORIGINS: z
+      .string()
+      .default('http://localhost:3000')
+      .transform((s) =>
+        s
+          .split(',')
+          .map((o) => o.trim())
+          .filter(Boolean),
+      ),
+    THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
+    TRUST_PROXY: z.string().default('loopback'), // e.g. 'loopback', 'uniquelocal' or hop count behind the load balancer
+    SWAGGER_ENABLED: z.stringbool().default(true),
+  })
+  .transform((env, ctx) => {
+    const secrets = {} as Record<keyof typeof DEV_SECRETS, string>;
+    for (const key of Object.keys(DEV_SECRETS) as (keyof typeof DEV_SECRETS)[]) {
+      const value = env[key];
+      if (!value && env.NODE_ENV === 'production') {
+        ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
+      }
+      secrets[key] = value ?? DEV_SECRETS[key];
+    }
+    return { ...env, ...secrets };
+  });
 
 export type Env = z.infer<typeof envSchema>;
