@@ -4,7 +4,7 @@ Source of truth: `src/config/env.ts`. Invalid or missing values stop the process
 
 | Variable | Production | Default | Meaning |
 |---|---|---|---|
-| `NODE_ENV` | required: `production` | `development` | Enforces secrets, JSON logs, disables Swagger and seed; mock providers refuse to run. The image sets it. |
+| `NODE_ENV` | required: `production` | `development` | Enforces secrets, JSON logs, disables Swagger; mock providers refuse to run. The image sets it. |
 | `PORT` | optional | `4000` | API listen port |
 | `DATABASE_URL` | required | none | `postgres://` or `postgresql://`; add `?sslmode=require` for managed Postgres |
 | `DATABASE_POOL_MAX` | optional | `10` | Pool size per process; keep instances x pool below the server's connection limit |
@@ -23,7 +23,7 @@ Source of truth: `src/config/env.ts`. Invalid or missing values stop the process
 | `THROTTLE_LIMIT` | optional | `100` | Requests per minute per client IP |
 | `SWAGGER_ENABLED` | optional | `true` | `/docs`; always off when `NODE_ENV=production` |
 
-Seeding only (never production): `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_DEMO_PASSWORD`.
+First platform owner only (`pnpm db:owner`): `OWNER_EMAIL`, `OWNER_PASSWORD`.
 
 ## pec_web
 

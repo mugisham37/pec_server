@@ -9,6 +9,6 @@ regexTarget = "match"
 regexes = [
   '''dev-only-[a-z0-9-]+''',
   '''pecpecpec''',
-  '''pec-demo-2026''',
+  '''e2e-Password-2026''',
   '''Owner-pass-2026''',
 ]

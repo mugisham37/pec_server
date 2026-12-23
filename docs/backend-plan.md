@@ -149,7 +149,7 @@ Conventions apply to every table:
 
 **Indexes:** every FK; `(company_id, status, created_at)` on lists; trigram on names and refs for search; partial indexes for open items (unpaid invoices, pending approvals).
 
-**Seed:** the CLI script `pnpm db:seed --company demo` creates a full demo company. Its numbers are generated from the same deterministic data as today's `pec_web` seed, so screens look the same. It never runs in production.
+**Seed:** none. There is no demo data; `pnpm db:owner` creates the first platform owner and companies are created through the API.
 
 ---
 
@@ -336,7 +336,7 @@ For each phase:
   - pec_server: lint, typecheck, unit, integration (containers), e2e, OpenAPI artifact + drift check
   - pec_web: lint, typecheck, tests, build, Playwright smoke
 - **Fast local loop**, same as pec_web now: cached lint, incremental `tsc`, Vitest watch, `docker compose up` for infra.
-- **Database:** `pnpm db:generate` (Drizzle migrations), `pnpm db:migrate` (release step), `pnpm db:seed --company demo` (dev only).
+- **Database:** `pnpm db:generate` (Drizzle migrations), `pnpm db:migrate` (release step), `pnpm db:owner` (first platform owner).
 - **Releases:** tag → build images → migrate → roll out api and worker → roll out web.
 
 ---

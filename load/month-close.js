@@ -1,5 +1,5 @@
 // Month close: reports and the close workspace under concurrency, then lock the month.
-// Needs a freshly seeded database (it enrols 2-step verification and locks PERIOD).
+// Needs users without 2-step verification and an unlocked PERIOD (it enrols and locks).
 import { check } from 'k6';
 import { ledgerBalanced, ok, send, signIn } from './lib.js';
 
@@ -16,8 +16,8 @@ export const options = {
 };
 
 export function setup() {
-  const finance = signIn('diane.kamanzi', { mfa: true });
-  const ceo = signIn('patrick.nshuti', { mfa: true });
+  const finance = signIn('LOAD_EMAIL', { mfa: true });
+  const ceo = signIn('LOAD_CEO_EMAIL', { mfa: true });
   ok(finance, 'POST', '/month-closes', { period: PERIOD }, { kind: 'write' });
   for (const task of ['petty-cash', 'accruals', 'inventory', 'vat-paye', 'review-pnl']) ok(finance, 'PUT', `/month-closes/${PERIOD}/tasks/${task}`, { done: true }, { kind: 'write' });
   return { finance, ceo };

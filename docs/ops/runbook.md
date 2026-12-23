@@ -46,4 +46,4 @@ A leaked secret is an incident: rotate first where safe, then investigate.
 6. Write up cause, impact and the preventing change within a week.
 
 ## First deploy: create the platform owner
-Run once after migrations, in the API image: `OWNER_EMAIL=... OWNER_PASSWORD=... node dist/database/seed/owner.js` (or `pnpm db:owner`). It creates only the platform owner, never demo data; re-running is a no-op. `pnpm db:seed` (demo company + history) refuses to run in production.
+Run once after migrations, in the API image: `OWNER_EMAIL=... OWNER_PASSWORD=... node dist/database/seed/owner.js` (or `pnpm db:owner`). It creates only the platform owner; re-running is a no-op. There is no demo seed.

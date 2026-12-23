@@ -4,7 +4,7 @@ import { fail } from 'k6';
 
 export const BASE = __ENV.BASE_URL || 'http://localhost:4000';
 const ORIGIN = __ENV.APP_ORIGIN || 'http://localhost:3000';
-export const PASSWORD = __ENV.SEED_DEMO_PASSWORD;
+export const PASSWORD = __ENV.LOAD_PASSWORD;
 
 /** Cookies are kept by hand: they are `Secure`, so k6's jar drops them over plain http. */
 export function call(session, method, path, body, { kind = 'read', expect, key } = {}) {
@@ -39,12 +39,13 @@ export function ok(session, method, path, body, options) {
   return res.body ? res.json() : null;
 }
 
-/** Signs in a demo user; `mfa: true` also enrols 2-step verification (needs a freshly seeded database). */
-export function signIn(name, { mfa = false } = {}) {
-  if (!PASSWORD) fail('Set SEED_DEMO_PASSWORD (-e SEED_DEMO_PASSWORD=...).');
+/** Signs in the user named by env var `emailVar`; `mfa: true` also enrols 2-step verification (the user must not have it yet). */
+export function signIn(emailVar = 'LOAD_EMAIL', { mfa = false } = {}) {
+  const email = __ENV[emailVar];
+  if (!email || !PASSWORD) fail(`Set ${emailVar} and LOAD_PASSWORD (-e ${emailVar}=... -e LOAD_PASSWORD=...).`);
   const session = {};
-  const res = ok(session, 'POST', '/auth/sign-in', { email: `${name}@pec.rw`, password: PASSWORD });
-  if (res.status !== 'ok') fail(`sign-in ${name}: ${res.status}`);
+  const res = ok(session, 'POST', '/auth/sign-in', { email, password: PASSWORD });
+  if (res.status !== 'ok') fail(`sign-in ${email}: ${res.status}`);
   if (mfa) {
     const setup = ok(session, 'POST', '/me/2fa/setup', {});
     ok(session, 'POST', '/me/2fa/enable', { code: totp(setup.uri || setup.otpauthUrl) });

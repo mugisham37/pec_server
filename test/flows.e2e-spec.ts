@@ -2,33 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { RequestMethod, type INestApplication, type Type } from '@nestjs/common';
 import { DiscoveryService, ModulesContainer } from '@nestjs/core';
 import pg from 'pg';
-import { seed } from '../src/database/seed/seed.js';
 import { ACCESS } from '../src/shared/auth/decorators.js';
+import { createFixture, emailOf } from './fixtures.js';
 import { boot, Client, PASSWORD, sql, totp } from './harness.js';
 
-// Needs `pnpm db:up`. The tests share one seeded company and run in order.
+// Needs `pnpm db:up`. The tests share one fixture company and run in order.
 describe('PEC flows (e2e)', () => {
   let app: INestApplication;
   const who = {} as Record<'staff' | 'manager' | 'accountant' | 'finance' | 'ceo' | 'door' | 'store', Client>;
-  let demo: string;
+  let companyA: string;
   let requisitionRef: string;
   let leaseRef: string;
   let orderRef: string;
 
   beforeAll(async () => {
     app = await boot();
-    await seed(app, { email: 'owner@pec.rw', password: 'Owner-pass-2026' }, PASSWORD);
-    const emails = {
-      staff: 'claudine.ingabire',
-      manager: 'jean.boscohabimana',
-      accountant: 'jeanne.uwamahoro',
-      finance: 'diane.kamanzi',
-      ceo: 'patrick.nshuti',
-      door: 'josiane.mutesi',
-      store: 'olivier.mugenzi',
-    } as const;
-    for (const [key, name] of Object.entries(emails)) who[key as keyof typeof who] = await Client.signIn(app, `${name}@pec.rw`);
-    demo = (await sql(`select id from platform.companies where slug = 'pec'`))[0]!.id!;
+    await createFixture(app, { email: 'owner@pec.rw', password: 'Owner-pass-2026' }, PASSWORD);
+    for (const key of ['staff', 'manager', 'accountant', 'finance', 'ceo', 'door', 'store'] as const) who[key] = await Client.signIn(app, emailOf(key));
+    companyA = (await sql(`select id from platform.companies where slug = 'pec'`))[0]!.id!;
   });
 
   afterAll(() => app.close());
@@ -99,7 +90,7 @@ describe('PEC flows (e2e)', () => {
       BigInt((await who.accountant.get('/leases/payable')).items.find((x: { lease: { ref: string } }) => x.lease.ref === leaseRef)?.owed ?? 0);
     const due = await owed();
     expect(due).toBeGreaterThan(0n);
-    const paid = async () => BigInt((await sql(`select coalesce(sum(p.amount), 0) as v from real_estate.rent_payments p join real_estate.leases l on l.id = p.lease_id where l.ref = $1 and l.company_id = $2`, [leaseRef, demo]))[0]!.v!);
+    const paid = async () => BigInt((await sql(`select coalesce(sum(p.amount), 0) as v from real_estate.rent_payments p join real_estate.leases l on l.id = p.lease_id where l.ref = $1 and l.company_id = $2`, [leaseRef, companyA]))[0]!.v!);
     const paidBefore = await paid();
 
     const results = await Promise.all(
@@ -217,9 +208,9 @@ describe('PEC flows (e2e)', () => {
     await owner.post('/me/2fa/enable', { code: totp(uri) });
     await owner.get('/me');
     const company = await owner.post('/platform/companies', { name: 'Other Ltd', slug: 'other', tin: '999999999', owner: { name: 'Olive Other', email: 'olive@other.rw' } });
-    // Stand in for the invite e-mail: same password as the demo users.
+    // Stand in for the invite e-mail: same password as the first company's users.
     await sql(
-      `update identity.users set status = 'active', password_hash = (select password_hash from identity.users where email = 'jeanne.uwamahoro@pec.rw') where company_id = $1`,
+      `update identity.users set status = 'active', password_hash = (select password_hash from identity.users where email = '${emailOf('accountant')}') where company_id = $1`,
       [company.id],
     );
     const stranger = await Client.signIn(app, 'olive@other.rw');
@@ -229,7 +220,7 @@ describe('PEC flows (e2e)', () => {
     }
     for (const path of ['/requisitions?scope=all', '/orders', '/invoices', '/transactions', '/users', '/audit-events']) {
       const text = JSON.stringify(await stranger.get(path));
-      expect([path, text.includes(demo), /pec\.rw|Roof repair/.test(text)]).toEqual([path, false, false]);
+      expect([path, text.includes(companyA), /pec\.rw|Roof repair/.test(text)]).toEqual([path, false, false]);
     }
     expect(await stranger.get('/accounts')).toEqual([]);
 
@@ -285,8 +276,8 @@ describe('PEC flows (e2e)', () => {
 
   it('authz matrix: no role gets a server error from any route', async () => {
     const clients = {
-      door: await Client.signIn(app, 'kevin.rukundo@pec.rw'),
-      auditor: await Client.signIn(app, 'mutoni.sandrine@pec.rw'),
+      door: who.door,
+      auditor: await Client.signIn(app, emailOf('auditor')),
       staff: who.staff,
       manager: who.manager,
       accountant: who.accountant,

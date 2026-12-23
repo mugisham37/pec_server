@@ -7,7 +7,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 
-export const PASSWORD = 'pec-demo-2026';
+export const PASSWORD = 'e2e-Password-2026';
 
 export async function boot() {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

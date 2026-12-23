@@ -19,7 +19,7 @@ export const options = {
 };
 
 export function setup() {
-  return { session: signIn('jeanne.uwamahoro') };
+  return { session: signIn() };
 }
 
 const READS = ['/me', '/accounts', '/leases/payable', '/invoices', '/transactions', '/reports/trial-balance'];
