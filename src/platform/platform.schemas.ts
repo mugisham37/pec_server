@@ -6,8 +6,8 @@ import { email, fullName, pageQuery, uuid } from '../identity/identity.schemas.j
 
 export const createCompanySchema = z.object({
   name: z.string().trim().min(2).max(120),
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60),
-  tin: z.string().regex(/^\d{9}$/),
+  slug: z.string().trim().toLowerCase().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use letters, numbers and hyphens only, e.g. pec-rwanda.'),
+  tin: z.string().trim().regex(/^\d{9}$/, 'The TIN is exactly 9 digits.'),
   owner: z.object({ name: fullName, email }),
 });
 export const companiesQuery = pageQuerySchema.extend({ q: z.string().trim().max(100).optional(), status: z.enum(['active', 'suspended', 'archived']).optional() });

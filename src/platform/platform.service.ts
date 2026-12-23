@@ -132,6 +132,9 @@ export class PlatformService {
   }
 
   async createCompany(me: SessionUser, input: z.output<typeof createCompanySchema>) {
+    // Sign-in looks up company users first, so a shared email would lock that platform user out of admin.
+    const [clash] = await this.db.select({ id: platformUsers.id }).from(platformUsers).where(eq(platformUsers.email, input.owner.email.toLowerCase()));
+    if (clash) throw new AppError('conflict', 'That email is a platform admin login. Use a different email for the company owner.');
     const companyId = uuidv7();
     const ownerId = uuidv7();
     const createdBy = this.actor(me);
